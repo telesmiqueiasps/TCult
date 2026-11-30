@@ -1,0 +1,750 @@
+"""Folha de estilos (QSS) para temas Claro e Escuro do T-Cult."""
+from __future__ import annotations
+
+# ==========================================
+# ☀️ TEMA CLARO MODERNO (PADRÃO DE FÁBRICA)
+# ==========================================
+LIGHT_THEME_QSS = """
+/* Reset e Geral */
+QWidget {
+    background-color: #f8f9fa;
+    color: #1e293b;
+    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+    font-size: 13px;
+    selection-background-color: #2563eb;
+    selection-color: #ffffff;
+}
+
+/* Janela Principal */
+QMainWindow {
+    background-color: #f1f5f9;
+}
+
+/* Barra de Abas Principal */
+QTabWidget::pane {
+    border: 1px solid #e2e8f0;
+    background-color: #ffffff;
+    border-radius: 6px;
+}
+
+QTabBar::tab {
+    background-color: #e2e8f0;
+    color: #475569;
+    padding: 9px 20px;
+    margin-right: 4px;
+    border-top-left-radius: 6px;
+    border-top-right-radius: 6px;
+    font-weight: 600;
+}
+
+QTabBar::tab:selected {
+    background-color: #2563eb;
+    color: #ffffff;
+}
+
+QTabBar::tab:hover:!selected {
+    background-color: #cbd5e1;
+    color: #0f172a;
+}
+
+/* Botões Gerais */
+QPushButton {
+    background-color: #ffffff;
+    color: #1e293b;
+    border: 1px solid #cbd5e1;
+    border-radius: 5px;
+    padding: 6px 14px;
+    font-weight: 500;
+}
+
+QPushButton:hover {
+    background-color: #f1f5f9;
+    border-color: #94a3b8;
+}
+
+QPushButton:pressed {
+    background-color: #e2e8f0;
+}
+
+QPushButton:disabled {
+    background-color: #f8fafc;
+    color: #94a3b8;
+    border-color: #e2e8f0;
+}
+
+/* Botões de Aumento/Diminuição de Fonte */
+QPushButton.btn-font-step {
+    background-color: #ffffff;
+    color: #1e293b;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    min-width: 44px;
+    max-width: 52px;
+    min-height: 28px;
+    padding: 2px 4px;
+    font-weight: bold;
+    font-size: 13px;
+}
+
+QPushButton.btn-font-step:hover {
+    background-color: #e0e7ff;
+    border-color: #2563eb;
+    color: #1e40af;
+}
+
+QPushButton.btn-font-step:pressed {
+    background-color: #c7d2fe;
+}
+
+/* Botão de Destaque / Ação Primária */
+QPushButton.btn-primary {
+    background-color: #2563eb;
+    color: #ffffff;
+    border: 1px solid #1d4ed8;
+    font-weight: 600;
+}
+
+QPushButton.btn-primary:hover {
+    background-color: #1d4ed8;
+}
+
+QPushButton.btn-primary:pressed {
+    background-color: #1e40af;
+}
+
+QPushButton.btn-primary:disabled {
+    background-color: #93c5fd;
+    color: #eff6ff;
+    border-color: #bfdbfe;
+}
+
+/* Botão Sucesso / Adicionar ao Dia (Verde) */
+QPushButton.btn-success {
+    background-color: #16a34a;
+    color: #ffffff;
+    border: 1px solid #15803d;
+    font-weight: 600;
+}
+
+QPushButton.btn-success:hover {
+    background-color: #15803d;
+}
+
+QPushButton.btn-success:pressed {
+    background-color: #166534;
+}
+
+QPushButton.btn-success:disabled {
+    background-color: #86efac;
+    color: #f0fdf4;
+    border-color: #bbf7d0;
+}
+
+/* Botão Excluir / Perigo (Vermelho) */
+QPushButton.btn-danger {
+    background-color: #dc2626;
+    color: #ffffff;
+    border: 1px solid #b91c1c;
+    font-weight: 600;
+}
+
+QPushButton.btn-danger:hover {
+    background-color: #b91c1c;
+}
+
+QPushButton.btn-danger:pressed {
+    background-color: #991b1b;
+}
+
+QPushButton.btn-danger:disabled {
+    background-color: #fca5a5;
+    color: #fef2f2;
+    border-color: #fecaca;
+}
+
+/* Botão Limpar / Aviso (Amarelo Claro com Texto Escuro) */
+QPushButton.btn-warning {
+    background-color: #fef08a;
+    color: #713f12;
+    border: 1px solid #facc15;
+    font-weight: 600;
+}
+
+QPushButton.btn-warning:hover {
+    background-color: #fde047;
+    border-color: #eab308;
+    color: #582f09;
+}
+
+QPushButton.btn-warning:pressed {
+    background-color: #facc15;
+}
+
+QPushButton.btn-warning:disabled {
+    background-color: #fef9c3;
+    color: #a1a1aa;
+    border-color: #fef08a;
+}
+
+/* Botão Editar / Informação (Azul) */
+QPushButton.btn-edit, QPushButton.btn-info {
+    background-color: #0284c7;
+    color: #ffffff;
+    border: 1px solid #0369a1;
+    font-weight: 600;
+}
+
+QPushButton.btn-edit:hover, QPushButton.btn-info:hover {
+    background-color: #0369a1;
+}
+
+QPushButton.btn-edit:pressed, QPushButton.btn-info:pressed {
+    background-color: #075985;
+}
+
+QPushButton.btn-edit:disabled, QPushButton.btn-info:disabled {
+    background-color: #7dd3fc;
+    color: #f0f9ff;
+    border-color: #bae6fd;
+}
+
+/* Botão Projeção / Live */
+QPushButton.btn-live {
+    background-color: #16a34a;
+    color: #ffffff;
+    border: 1px solid #15803d;
+    font-weight: 600;
+}
+
+QPushButton.btn-live:hover {
+    background-color: #15803d;
+}
+
+/* Campos de Entrada */
+QLineEdit, QSpinBox, QComboBox, QDateEdit, QTextEdit {
+    background-color: #ffffff;
+    color: #1e293b;
+    border: 1px solid #cbd5e1;
+    border-radius: 5px;
+    padding: 6px 10px;
+    min-height: 24px;
+}
+
+QLineEdit:focus, QSpinBox:focus, QComboBox:focus, QDateEdit:focus, QTextEdit:focus {
+    border: 1px solid #2563eb;
+    background-color: #ffffff;
+}
+
+/* Listas */
+QListWidget, QListView {
+    background-color: #ffffff;
+    color: #1e293b;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 4px;
+}
+
+QListWidget::item {
+    padding: 6px 10px;
+    border-radius: 4px;
+    margin-bottom: 2px;
+}
+
+QListWidget::item:hover {
+    background-color: #f1f5f9;
+}
+
+QListWidget::item:selected {
+    background-color: #2563eb;
+    color: #ffffff;
+}
+
+/* Barras de Rolagem Claras */
+QScrollBar:vertical {
+    border: none;
+    background-color: #f1f5f9;
+    width: 8px;
+    margin: 0px;
+    border-radius: 4px;
+}
+
+QScrollBar::handle:vertical {
+    background-color: #cbd5e1;
+    min-height: 24px;
+    border-radius: 4px;
+}
+
+QScrollBar::handle:vertical:hover {
+    background-color: #94a3b8;
+}
+
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical,
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
+    background: none;
+    border: none;
+    height: 0px;
+}
+
+QScrollBar:horizontal {
+    border: none;
+    background-color: #f1f5f9;
+    height: 8px;
+    margin: 0px;
+    border-radius: 4px;
+}
+
+QScrollBar::handle:horizontal {
+    background-color: #cbd5e1;
+    min-width: 24px;
+    border-radius: 4px;
+}
+
+QScrollBar::handle:horizontal:hover {
+    background-color: #94a3b8;
+}
+
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal,
+QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {
+    background: none;
+    border: none;
+    width: 0px;
+}
+
+/* Divisores (QSplitter) */
+QSplitter::handle {
+    background-color: #e2e8f0;
+}
+
+QSplitter::handle:horizontal {
+    width: 4px;
+}
+
+QSplitter::handle:vertical {
+    height: 4px;
+}
+
+QSplitter::handle:hover {
+    background-color: #2563eb;
+}
+
+/* Área de Rolagem */
+QScrollArea {
+    border: none;
+    background-color: transparent;
+}
+
+/* Menus de Contexto */
+QMenu {
+    background-color: #ffffff;
+    color: #1e293b;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 4px;
+}
+
+QMenu::item {
+    padding: 6px 20px;
+    border-radius: 4px;
+}
+
+QMenu::item:selected {
+    background-color: #2563eb;
+    color: #ffffff;
+}
+
+QMenu::separator {
+    height: 1px;
+    background-color: #e2e8f0;
+    margin: 4px 0px;
+}
+
+/* Painéis de Agrupamento */
+QGroupBox {
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    margin-top: 14px;
+    padding-top: 14px;
+    font-weight: 600;
+}
+
+QGroupBox::title {
+    subcontrol-origin: margin;
+    subcontrol-position: top left;
+    padding: 0 6px;
+    color: #475569;
+}
+"""
+
+# ==========================================
+# 🌙 TEMA ESCURO (OPCIONAL / ALTERNÁVEL)
+# ==========================================
+DARK_THEME_QSS = """
+/* Reset e Geral */
+QWidget {
+    background-color: #1e1e24;
+    color: #f0f0f5;
+    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+    font-size: 13px;
+    selection-background-color: #3d5afe;
+    selection-color: #ffffff;
+}
+
+/* Janela Principal */
+QMainWindow {
+    background-color: #18181c;
+}
+
+/* Barra de Abas Principal */
+QTabWidget::pane {
+    border: 1px solid #2d2d38;
+    background-color: #1e1e24;
+    border-radius: 6px;
+}
+
+QTabBar::tab {
+    background-color: #262630;
+    color: #a0a0b0;
+    padding: 9px 20px;
+    margin-right: 4px;
+    border-top-left-radius: 6px;
+    border-top-right-radius: 6px;
+    font-weight: 600;
+}
+
+QTabBar::tab:selected {
+    background-color: #3d5afe;
+    color: #ffffff;
+}
+
+QTabBar::tab:hover:!selected {
+    background-color: #323240;
+    color: #ffffff;
+}
+
+/* Botões */
+QPushButton {
+    background-color: #2b2b36;
+    color: #f0f0f5;
+    border: 1px solid #3d3d4e;
+    border-radius: 5px;
+    padding: 6px 14px;
+    font-weight: 500;
+}
+
+QPushButton:hover {
+    background-color: #383848;
+    border-color: #55556d;
+}
+
+QPushButton:pressed {
+    background-color: #22222c;
+}
+
+QPushButton:disabled {
+    background-color: #1b1b22;
+    color: #606070;
+    border-color: #272733;
+}
+
+/* Botões de Aumento/Diminuição de Fonte */
+QPushButton.btn-font-step {
+    background-color: #2b2b3a;
+    color: #ffffff;
+    border: 1px solid #4a4d6d;
+    border-radius: 4px;
+    min-width: 44px;
+    max-width: 52px;
+    min-height: 28px;
+    padding: 2px 4px;
+    font-weight: bold;
+    font-size: 13px;
+}
+
+QPushButton.btn-font-step:hover {
+    background-color: #3d4263;
+    border-color: #3d5afe;
+    color: #ffffff;
+}
+
+QPushButton.btn-font-step:pressed {
+    background-color: #1d2033;
+}
+
+/* Botão de Destaque / Ação Primária */
+QPushButton.btn-primary {
+    background-color: #3d5afe;
+    color: #ffffff;
+    border: 1px solid #304ffe;
+    font-weight: 600;
+}
+
+QPushButton.btn-primary:hover {
+    background-color: #536dfe;
+}
+
+QPushButton.btn-primary:pressed {
+    background-color: #304ffe;
+}
+
+/* Botão Sucesso / Adicionar ao Dia (Verde) */
+QPushButton.btn-success {
+    background-color: #2e7d32;
+    color: #ffffff;
+    border: 1px solid #1b5e20;
+    font-weight: 600;
+}
+
+QPushButton.btn-success:hover {
+    background-color: #388e3c;
+}
+
+QPushButton.btn-success:pressed {
+    background-color: #1b5e20;
+}
+
+QPushButton.btn-success:disabled {
+    background-color: #1e3e22;
+    color: #557759;
+    border-color: #27472b;
+}
+
+/* Botão Excluir / Perigo (Vermelho) */
+QPushButton.btn-danger {
+    background-color: #c62828;
+    color: #ffffff;
+    border: 1px solid #8e0000;
+    font-weight: 600;
+}
+
+QPushButton.btn-danger:hover {
+    background-color: #d32f2f;
+}
+
+QPushButton.btn-danger:pressed {
+    background-color: #b71c1c;
+}
+
+QPushButton.btn-danger:disabled {
+    background-color: #441818;
+    color: #885555;
+    border-color: #552222;
+}
+
+/* Botão Limpar / Aviso (Amarelo Claro com Texto Escuro) */
+QPushButton.btn-warning {
+    background-color: #fff176;
+    color: #212121;
+    border: 1px solid #fbc02d;
+    font-weight: 600;
+}
+
+QPushButton.btn-warning:hover {
+    background-color: #ffee58;
+    border-color: #f57f17;
+}
+
+QPushButton.btn-warning:pressed {
+    background-color: #fbc02d;
+}
+
+QPushButton.btn-warning:disabled {
+    background-color: #4a452a;
+    color: #777255;
+    border-color: #555030;
+}
+
+/* Botão Editar / Informação (Azul) */
+QPushButton.btn-edit, QPushButton.btn-info {
+    background-color: #0288d1;
+    color: #ffffff;
+    border: 1px solid #01579b;
+    font-weight: 600;
+}
+
+QPushButton.btn-edit:hover, QPushButton.btn-info:hover {
+    background-color: #039be5;
+}
+
+QPushButton.btn-edit:pressed, QPushButton.btn-info:pressed {
+    background-color: #01579b;
+}
+
+QPushButton.btn-edit:disabled, QPushButton.btn-info:disabled {
+    background-color: #16364a;
+    color: #507085;
+    border-color: #1f4560;
+}
+
+/* Botão Projeção / Live */
+QPushButton.btn-live {
+    background-color: #2e7d32;
+    color: #ffffff;
+    border: none;
+    font-weight: 600;
+}
+
+QPushButton.btn-live:hover {
+    background-color: #388e3c;
+}
+
+/* Campos de Texto */
+QLineEdit, QSpinBox, QComboBox, QDateEdit, QTextEdit {
+    background-color: #262632;
+    color: #f0f0f5;
+    border: 1px solid #3a3a4c;
+    border-radius: 5px;
+    padding: 6px 10px;
+    min-height: 24px;
+}
+
+QLineEdit:focus, QSpinBox:focus, QComboBox:focus, QDateEdit:focus, QTextEdit:focus {
+    border: 1px solid #3d5afe;
+    background-color: #2b2b3a;
+}
+
+/* Listas */
+QListWidget, QListView {
+    background-color: #22222b;
+    color: #f0f0f5;
+    border: 1px solid #2d2d3a;
+    border-radius: 6px;
+    padding: 4px;
+}
+
+QListWidget::item {
+    padding: 6px 10px;
+    border-radius: 4px;
+    margin-bottom: 2px;
+}
+
+QListWidget::item:hover {
+    background-color: #2c2c38;
+}
+
+QListWidget::item:selected {
+    background-color: #3d5afe;
+    color: #ffffff;
+}
+
+/* Barras de Rolagem Sem Textura Quadriculada */
+QScrollBar:vertical {
+    border: none;
+    background-color: #1a1a22;
+    width: 8px;
+    margin: 0px;
+    border-radius: 4px;
+}
+
+QScrollBar::handle:vertical {
+    background-color: #3e3e50;
+    min-height: 24px;
+    border-radius: 4px;
+}
+
+QScrollBar::handle:vertical:hover {
+    background-color: #55556d;
+}
+
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical,
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
+    background: none;
+    border: none;
+    height: 0px;
+}
+
+QScrollBar:horizontal {
+    border: none;
+    background-color: #1a1a22;
+    height: 8px;
+    margin: 0px;
+    border-radius: 4px;
+}
+
+QScrollBar::handle:horizontal {
+    background-color: #3e3e50;
+    min-width: 24px;
+    border-radius: 4px;
+}
+
+QScrollBar::handle:horizontal:hover {
+    background-color: #55556d;
+}
+
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal,
+QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {
+    background: none;
+    border: none;
+    width: 0px;
+}
+
+/* Divisores (QSplitter) */
+QSplitter::handle {
+    background-color: #282836;
+}
+
+QSplitter::handle:horizontal {
+    width: 4px;
+}
+
+QSplitter::handle:vertical {
+    height: 4px;
+}
+
+QSplitter::handle:hover {
+    background-color: #3d5afe;
+}
+
+/* Área de Rolagem */
+QScrollArea {
+    border: none;
+    background-color: transparent;
+}
+
+/* Menus de Contexto */
+QMenu {
+    background-color: #252532;
+    color: #f0f0f5;
+    border: 1px solid #3d3d52;
+    border-radius: 6px;
+    padding: 4px;
+}
+
+QMenu::item {
+    padding: 6px 20px;
+    border-radius: 4px;
+}
+
+QMenu::item:selected {
+    background-color: #3d5afe;
+    color: #ffffff;
+}
+
+QMenu::separator {
+    height: 1px;
+    background-color: #3a3a4c;
+    margin: 4px 0px;
+}
+
+/* Painéis de Agrupamento */
+QGroupBox {
+    border: 1px solid #323242;
+    border-radius: 6px;
+    margin-top: 14px;
+    padding-top: 14px;
+    font-weight: 600;
+}
+
+QGroupBox::title {
+    subcontrol-origin: margin;
+    subcontrol-position: top left;
+    padding: 0 6px;
+    color: #a0a0c0;
+}
+"""
+
+
+def get_theme_qss(theme_mode: str) -> str:
+    """Retorna a folha de estilo para o modo de tema especificado ('light' ou 'dark')."""
+    if theme_mode == "dark":
+        return DARK_THEME_QSS
+    return LIGHT_THEME_QSS

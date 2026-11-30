@@ -1,0 +1,113 @@
+"""Serviço de consulta e projeção de textos bíblicos e histórico diário de leituras."""
+from __future__ import annotations
+
+import datetime
+import logging
+from typing import List, Optional
+
+from app.db.repositories.bible_repo import BibleRepository
+from app.db.repositories.bible_history_repo import BibleHistoryRepository
+from app.models.bible import BibleVersion, BibleBook, BibleVerse, BibleHistoryEntry
+from app.models.projection import OverlayContent, OverlayType
+from app.services.projection_service import ProjectionService
+
+logger = logging.getLogger("tcult.bible_service")
+
+
+class BibleService:
+    """Gerenciamento de versões, livros, capítulos, projeção de versículos e histórico."""
+
+    def __init__(
+        self,
+        repo: Optional[BibleRepository] = None,
+        projection_service: Optional[ProjectionService] = None,
+        history_repo: Optional[BibleHistoryRepository] = None,
+    ):
+        self.repo = repo or BibleRepository()
+        self.projection_service = projection_service
+        self.history_repo = history_repo or BibleHistoryRepository()
+
+    def list_versions(self) -> List[BibleVersion]:
+        """Lista todas as versões/traduções instaladas."""
+        return self.repo.list_versions()
+
+    def get_version_by_sigla(self, sigla: str) -> Optional[BibleVersion]:
+        """Obtém versão pela sigla (ex: ARA, NVI)."""
+        return self.repo.get_version_by_sigla(sigla)
+
+    def list_books(self, versao_id: int) -> List[BibleBook]:
+        """Lista todos os livros bíblicos da versão informada."""
+        return self.repo.list_books(versao_id)
+
+    def find_book(self, versao_id: int, query: str) -> Optional[BibleBook]:
+        """Localiza livro por nome ou abreviação (ex: 'Gn' ou 'Gênesis')."""
+        return self.repo.find_book(versao_id, query)
+
+    def get_chapters(self, livro_id: int) -> List[int]:
+        """Retorna capítulos disponíveis do livro."""
+        return self.repo.get_chapters(livro_id)
+
+    def get_verses(self, livro_id: int, capitulo: int) -> List[BibleVerse]:
+        """Retorna todos os versículos de um capítulo."""
+        return self.repo.get_verses(livro_id, capitulo)
+
+    def list_verses(self, livro_id: int, capitulo: int) -> List[BibleVerse]:
+        """Alias para get_verses."""
+        return self.get_verses(livro_id, capitulo)
+
+    def get_verse(self, livro_id: int, capitulo: int, versiculo: int) -> Optional[BibleVerse]:
+        """Retorna um versículo específico."""
+        return self.repo.get_single_verse(livro_id, capitulo, versiculo)
+
+    def project_verse(self, verse: BibleVerse) -> None:
+        """Envia um versículo bíblico diretamente para a camada sobreposta (overlay) e salva no histórico."""
+        # 1. Registra no histórico do dia sem duplicação de livro/capítulo
+        hoje = datetime.date.today().isoformat()
+        try:
+            # Encontra versao_id se não estiver no objeto verse
+            versao_id = 1
+            if verse.versao_sigla:
+                v = self.get_version_by_sigla(verse.versao_sigla)
+                if v and v.id:
+                    versao_id = v.id
+
+            self.history_repo.record_projection(
+                data=hoje,
+                versao_id=versao_id,
+                livro_id=verse.livro_id,
+                capitulo=verse.capitulo,
+                versiculo_inicio=verse.versiculo,
+                versiculo_fim=verse.versiculo,
+            )
+        except Exception as e:
+            logger.warning("Falha ao registrar leitura no histórico bíblico: %s", e)
+
+        # 2. Exibe no overlay
+        if not self.projection_service:
+            logger.warning("ProjectionService não configurado no BibleService.")
+            return
+
+        ref = f"{verse.livro_nome or 'Bíblia'} {verse.capitulo}:{verse.versiculo}"
+        if verse.versao_sigla:
+            ref += f" ({verse.versao_sigla})"
+
+        overlay = OverlayContent(
+            tipo=OverlayType.BIBLE,
+            titulo=ref,
+            corpo=f'"{verse.texto}"',
+            referencia_opcional=verse.versao_sigla,
+        )
+        self.projection_service.show_overlay(overlay)
+        logger.info("Versículo projetado no overlay: %s", ref)
+
+    def list_history_for_date(self, data: str) -> List[BibleHistoryEntry]:
+        """Retorna as leituras registradas no histórico de uma data específica."""
+        return self.history_repo.list_for_date(data)
+
+    def clear_history_for_date(self, data: str) -> None:
+        """Limpa o histórico de uma data específica."""
+        self.history_repo.clear_date(data)
+
+    def list_history_dates(self) -> List[str]:
+        """Lista todas as datas com histórico de leitura."""
+        return self.history_repo.list_all_dates()
