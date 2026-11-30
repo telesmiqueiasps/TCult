@@ -1,75 +1,57 @@
-# T-Cult 🖥️⛪
+# TeleLy 🖥️⛪
 
-**T-Cult** é um sistema desktop **100% offline** desenvolvido em Python e PySide6 (Qt) para projeção em cultos e eventos religiosos (slides de pregação em PDF, leitura bíblica e letras de músicas).
+**TeleLy** (anteriormente T-Cult) é um sistema desktop **100% offline** desenvolvido em Python e PySide6 (Qt) para projeção em cultos e eventos religiosos (slides de pregação em PDF, leitura bíblica e letras de músicas).
 
-Projetado especificamente para operadores em cabines de som/projeção: interface escura e limpa (sem emojis que viram retângulos no Windows), suporte nativo a múltiplos monitores (detecção automática de Data Show/projetor) e um avançado **sistema de pilha de camadas** que permite projetar versículos ou letras por cima de um slide em exibição sem perder a posição da pregação.
+Projetado especificamente para operadores em cabines de som/projeção: interface moderna e limpa (sem emojis que viram retângulos no Windows), suporte nativo a múltiplos monitores (detecção automática de Data Show/projetor) e um avançado **sistema de pilha de camadas** que permite projetar versículos ou letras por cima de um slide em exibição sem perder a posição da pregação.
 
 ---
 
 ## 🚀 Principais Recursos
 
 - **100% Offline**: Sem qualquer dependência de nuvem ou internet durante o culto.
+- **Identidade Visual e Logotipo Dinâmico**:
+  - Cabeçalho limpo exibindo **apenas o logotipo** em imagem com altura proporcional (~34 px), sem textos redundantes ou indicativo de versão no topo.
+  - Troca instantânea de imagem conforme o tema: `resources/icons/logo.png` no tema claro e `resources/icons/logo_escuro.png` no tema escuro, com fallback automático seguro.
+  - Versão do sistema e créditos exibidos exclusivamente no rodapé rolável da aba Configurações.
+- **Abas Principais Sempre em Azul Sólido**:
+  - As 4 abas (*Apresentações*, *Bíblia*, *Músicas*, *Configurações*) utilizam botões em azul sólido (`#2563eb`) em qualquer tema, garantindo que os ícones brancos fiquem sempre bem visíveis.
+  - Aba ativa destacada em azul-marinho (`#172554`) com linha inferior de acento (`#60a5fa`). Efeito hover em tom intermediário (`#1d4ed8`).
+- **Barra de Controles de Apresentações Adaptável ao Tema**:
+  - Barra inferior de navegação de slides acompanha o tema ativo: fundo branco com borda sutil no tema claro e fundo escuro no tema escuro.
+  - Seletor numérico de slides (spinbox) totalmente corrigido: altura adequada, setas integradas visíveis e rótulos legíveis.
+  - Botão de projeção destacado em verde (`.btn-live`).
+  - Cards de pré-visualização (*Em transmissão agora* e *Próximo*) com bordas e fundos perfeitamente harmonizados nos dois modos.
+- **Configurações Travadas com Botão Editar e Proteção de Scroll**:
+  - A aba Configurações abre **travada por padrão** (somente leitura legível), evitando alterações involuntárias por rolagem de mouse sobre combos ou sliders.
+  - Botão **Editar Configurações** na barra fixa inferior: ao clicar, libera os campos e exibe **Salvar** e **Cancelar**.
+  - **Cancelar** descarta edições e restaura exatamente os valores do instantâneo inicial (incluindo tema visual caso tenha sido pré-visualizado).
+  - Bloqueio de roda do mouse (*wheelEvent*) em combos e spinboxes quando não possuírem foco ativo, assegurando rolagem suave da página sem alterar dados acidentalmente.
+  - Alerta ao tentar trocar de aba ou fechar o sistema com alterações não salvas: opções de *Salvar*, *Descartar* ou *Cancelar*.
+  - Botão "Abrir pasta" sempre acessível; seletores de planos de fundo liberados durante o modo de edição.
+- **Remoção Completa de Apresentação da Biblioteca**:
+  - Botão dedicado **Remover Apresentação** em estilo vermelho de perigo (`.btn-danger`), tecla `Delete` com foco na biblioteca e item no menu de contexto (botão direito).
+  - Exclusão completa em cascata: registro e slides no SQLite e imagens renderizadas em cache no disco (`cache/slides/<id>`).
+  - Confirmação explícita com aviso de que o arquivo PDF original do usuário **não** será apagado.
+  - Limpeza total da tela caso a apresentação removida esteja aberta: zera miniaturas, controles ("de 0") e painéis de pré-visualização.
+  - Verificação de segurança: se a apresentação estiver sendo exibida no telão, o sistema solicita confirmação para encerrar a projeção antes da remoção.
+  - Seleção automática da apresentação vizinha restante.
+- **Ações de Teste Discretas no Canto Superior Direito**:
+  - Botões **Janela de Teste** e **Testar Overlay** posicionados discretamente no canto superior direito do cabeçalho em estilo *ghost* (plano/suave), com tooltips informativos e sem poluir as abas.
+  - Indicador de status do telão (*Telão: DESATIVADO* / *Telão: AO VIVO*) integrado junto às ações.
+- **Migração Segura de Dados (%APPDATA%/T-Cult → %APPDATA%/TeleLy)**:
+  - Nova pasta padrão de dados: `%APPDATA%/TeleLy` (ou variável `TELELY_DATA_DIR`).
+  - Na primeira inicialização, se a pasta legada `T-Cult` existir e a pasta `TeleLy` não, o sistema copia com segurança banco de dados, cache de imagens, fundos e histórico, valida a integridade e registra marcador sem nunca apagar os arquivos antigos.
 - **Importação de Slides em PDF**:
-  - Lê todas as páginas com **PyMuPDF (fitz)** com altíssima nitidez (Full HD / 4K configurável).
-  - Não depende de Poppler nem de binários externos instalados no Windows.
-  - Processamento assíncrono em segundo plano (não trava a interface).
-- **Projeção em Segunda Tela e Modo Teste/Espelho**:
-  - Janela em tela cheia sem bordas (*frameless*) aberta automaticamente no monitor secundário.
-  - **Auto-abertura**: ao projetar um versículo ou música com a projeção fechada, ela é aberta automaticamente.
-  - **Janela de Teste / Espelho 16:9**: botão dedicado na barra superior que abre uma janela espelho flutuante redimensionável (16:9) refletindo exatamente o telão, útil para operadores com monitor único ou para conferência em dois monitores.
-  - Configuração opcional: *"Sempre abrir janela de teste junto com a projeção"*.
-- **Painel Duplo de Pré-visualização (`LivePreviewPanel`) na Aba Slides**:
-  - **Em transmissão agora**: exibe o que está no projetor neste instante (overlay ativo, slide base, ou tela preta/branca).
-  - **Próximo slide**: pré-visualização do próximo slide da apresentação base com proporção preservada.
+  - Lê páginas via **PyMuPDF (fitz)** com altíssima nitidez (DPI Full HD / 4K configurável).
+  - Processamento assíncrono em fila e segundo plano sem travar a interface.
 - **Aba Bíblia com Espaço Total, Otimizada para 1366x768 e 1080p**:
-  - **Atalhos Rápidos (`Ctrl+L` e `F6`)**: alternam imediatamente para a aba Bíblia e focam o campo de busca de livro com o texto selecionado, a partir de qualquer ponto do aplicativo.
-  - **Digitação Direta na Aba Bíblia**: ao pressionar qualquer letra (incluindo B e W) ou número ("1", "2") enquanto navega na aba Bíblia, abre-se instantaneamente o **Modal de Busca Bíblica Rápida** em destaque, permitindo selecionar Livro → Capítulo → Versículo só com teclado.
-  - **Regras Inteligentes de Avanço de Livro**:
-    - Nunca avança com menos de 2 caracteres.
-    - Avança imediatamente ao identificar um único livro candidato (ex: `ap`, `tg`).
-    - Ao digitar uma sigla exata com múltiplos candidatos (ex: `jo`), aguarda ~600 ms sem digitar, ou avança imediatamente com espaço, dígito, Enter ou Tab.
-  - **Fluxo com Teclado Sem Perda de Foco**: Enter no versículo no modal fecha e pré-seleciona na lista; um novo Enter na lista projeta no telão. A tecla `Esc` no modal apenas o fecha, sem interromper nem fechar a projeção ativa.
-  - **Capítulos Visíveis Sem Rolagem (inclusive Salmos 150)**: grade dinâmica que calcula colunas e tamanhos (10 colunas e botões compactos para mais de 60 capítulos), garantindo visibilidade total sem rolagem vertical em telas de 1366x768.
-  - **Lista de Versículos com Word-Wrap e Sem Rolagem Horizontal**: quebra automática de linha sem nenhuma barra de rolagem horizontal.
-  - **Persistência de Splitter**: lembra as proporções das colunas ajustadas pelo usuário (`bible_splitter_state`).
-  - **Controles de Fonte Bíblica (`A-` e `A+`)**: botões com largura mínima de 44px, contraste nítido, auto-repeat ao segurar pressionado e limites estritos de 20 pt a 150 pt (passo de 4 pt), além do botão `Padrão` (42 pt).
-- **Aba Músicas com Espaço Maximizado, Repertório do Dia e Gerenciamento Completo**:
-  - Catálogo geral, repertório do dia ("Músicas do dia") e faixa de estrofes/cards.
-  - **Tecla `Delete` no Repertório**: remove a música selecionada apenas do repertório do dia (sem apagar do catálogo), renormaliza a ordem e seleciona automaticamente o item vizinho.
-  - **Editar e Excluir do Catálogo**:
-    - Botões dedicados e menus de contexto (botão direito) no Catálogo ("Editar música", "Excluir do catálogo", "Adicionar ao dia") e no Repertório ("Editar música", "Remover do dia").
-    - **Editar**: abre o diálogo preenchido com título, autor, tom e letra, reprocessando as estrofes por linha em branco (`\n\n`) e atualizando a projeção caso seja a música no ar.
-    - **Excluir com Segurança**: informa em quantos repertórios a música está inserida antes de remover em cascata; bloqueia a exclusão se a música estiver em projeção ativa no momento.
-  - **Cores Semânticas dos Botões**:
-    - *Adicionar ao dia*: Verde (`.btn-success`).
-    - *Excluir*: Vermelho (`.btn-danger`).
-    - *Limpar*: Amarelo claro com texto escuro (`.btn-warning`).
-    - *Editar*: Azul (`.btn-edit`).
-  - **Arrastar para Reordenar (Drag & Drop)**: permite reordenar as músicas do repertório arrastando com o mouse, atualizando `repertorio_itens.ordem` sem interromper a música projetada.
-  - **Cards de projeção maiores** com texto limpo: sem rótulos de "Estrofe 1", "Refrão" ou "Ponte".
-  - Primeiro slide de título destacado com autor; estrofes limpas nos slides seguintes.
-  - Controles de fonte de música com botões `A-`, `A+` e `Padrão`.
-- **Modo Claro Moderno (Light Theme) por Padrão e Alternância de Temas**:
-  - Sistema com fundo claro e limpo por padrão (foco no branco `#ffffff` e tons suaves), garantindo alto contraste e legibilidade.
-  - Seletor em **Configurações & Telas** para alternar entre *Modo Claro (Padrão)* e *Modo Escuro*, aplicando instantaneamente e salvando a preferência no banco de dados (`theme_mode`).
-- **Identidade Visual, Ícones e Logo**:
-  - Ícone oficial do sistema `logo.ico` na barra de tarefas do Windows (com `AppUserModelID`), na janela principal e nas janelas de projeção/teste.
-  - Logo oficial `logo.png` exibido com destaque no cabeçalho superior ao lado do título.
-  - Ícones padronizados de 22 px em todas as abas (`slide.png`, `biblia.png`, `musicas.png`, `config.png`) e botões de ação (`importar.png`, `buscar.png`), com tolerância total a arquivos ausentes.
-- **Créditos do Sistema**:
-  - Seção discreta no final da aba Configurações com logo e os créditos:
-    `Sistema desenvolvido por Miquéias Teles, 2026.`
-    `Todos os direitos reservados.`
-    `T-Cult v0.1.0`
-- **Aba de Configurações Totalmente Rolável**:
-  - Envolvida em `QScrollArea` vertical para que todas as seções (Aparência/Tema, Monitores, Resolução, Fundos, Armazenamento, Bíblias e Créditos) fiquem acessíveis confortavelmente em telas menores (1366x768).
-  - Botão *"Salvar Configurações"* fixo na barra de rodapé fora do scroll.
-- **Eliminação de Emojis e Símbolos Quebrados**:
-  - Remoção de emojis Unicode substituídos por texto limpo ou rótulos padronizados, evitando quadrados vazios no Windows.
-  - Barra de rolagem escura estilizada eliminando o padrão stippled/quadriculado do Windows.
-- **Resolução de Conflito de Efeitos (`B` e `W`)**:
-  - Na aba Bíblia, `B` e `W` iniciam a busca rápida de livros.
-  - Para blackout e whiteout na aba Bíblia ou globalmente, use `Ctrl+B` e `Ctrl+W` ou os botões de ação da barra superior.
+  - Atalhos rápidos (`Ctrl+L` e `F6`) para focar busca bíblica de qualquer lugar.
+  - Digitação direta abre o Modal de Busca Bíblica Rápida sem perda de foco.
+  - Grade dinâmica de capítulos (Salmos 150 cabe sem rolagem vertical).
+  - Controles de fonte bíblica (`A-` e `A+`) com auto-repeat e limites estritos.
+- **Aba Músicas com Repertório do Dia e Gestão Completa**:
+  - Adicionar, editar letra e tom, reordenar por drag-and-drop e excluir com segurança.
+  - Tecla `Delete` no repertório remove do dia preservando o catálogo.
 
 ---
 
@@ -85,63 +67,52 @@ Projetado especificamente para operadores em cabines de som/projeção: interfac
 | `Home` / `End` | Primeiro / último slide da apresentação base. |
 | `B` / `W` | Blackout (preto) e Whiteout (branco) instantâneos (nas abas Slides, Músicas e Configurações). |
 | `Ctrl+B` / `Ctrl+W` | **Global**: Blackout e Whiteout funcionais em qualquer aba, inclusive na aba Bíblia. |
-| `Delete` | **Na lista do Repertório do Dia**: Remove a música selecionada apenas do dia (não apaga do catálogo).<br>**Na lista do Catálogo**: Abre a confirmação para exclusão da música do catálogo. |
+| `Delete` | **Na lista de Apresentações**: Abre confirmação para remover a apresentação selecionada.<br>**Na lista do Repertório do Dia**: Remove a música selecionada apenas do dia.<br>**Na lista do Catálogo**: Abre a confirmação para exclusão da música do catálogo. |
 | `Esc` | **Consistente**: <br>• No modal de busca: fecha o modal sem encerrar a projeção.<br>• Dentro de campo de busca/texto: limpa o campo digitado.<br>• Com overlay ativo e **sem slides** na base: encerra a projeção por completo.<br>• Com overlay ativo e **apresentação de slides ativa**: fecha o overlay e volta ao slide de base. |
-
----
-
-## 📋 Decisões Técnicas
-
-1. **Janela Principal Aberta Maximizada**:
-   - Inicializada com `showMaximized()` (não tela cheia), respeitando a barra de tarefas do Windows e a resolução nativa do monitor do operador, sem depender de dimensões estáticas.
-2. **Atalhos e Resolução do Conflito B/W na Aba Bíblia**:
-   - Para permitir digitação direta e busca sem necessidade de clicar no campo primeiro, as teclas `B` e `W` simples abrem a busca por livro na aba Bíblia, enquanto `Ctrl+B` e `Ctrl+W` fornecem acesso global sem ambiguidade à tela preta e tela branca.
-3. **Avanço Inteligente de Livro por Timer**:
-   - O avanço para o campo de capítulo ocorre imediatamente com único candidato (>= 2 caracteres). Quando o texto digitado bate exatamente com uma sigla válida que possui outros candidatos (ex: "jo" -> João, Joel, Jonas, Josué, Jó), um timer de 600 ms sem digitação (ou pressão de Enter, Tab, espaço ou dígito) avança automaticamente para o livro correspondente à sigla.
-4. **Layout de Salmos 150 em 1366x768**:
-   - Livros com mais de 60 capítulos (como Salmos 150) utilizam 10 colunas e botões compactos de 28x23 px, ocupando menos de 400 px de altura e cabendo integralmente na tela sem qualquer rolagem vertical.
-5. **Estilização de Barras de Rolagem e Modo Claro por Padrão**:
-   - Sistema padronizado em **Modo Claro** moderno com foco no branco e tons neutros, sem estilos inline escuros forçados. Para cultos com baixa luminosidade, o operador pode alternar para o **Modo Escuro** na aba Configurações.
-6. **Segurança contra Exclusão de Músicas no Ar**:
-   - Músicas que estejam ativamente projetadas na tela não podem ser excluídas acidentalmente; o sistema bloqueia a ação e instrui o operador a encerrar a projeção antes de excluir do catálogo.
 
 ---
 
 ## 🧪 Roteiro de Testes Manuais
 
-### 1. Tecla Delete no Repertório do Dia
-1. Abra a aba **Músicas & Louvores**.
-2. Adicione 2 ou 3 músicas ao repertório de hoje clicando no botão verde **Adicionar ao Dia** ou dando duplo clique no catálogo.
-3. Clique em uma música no repertório e pressione a tecla `Delete`.
-4. **Resultado esperado**: a música sai apenas da lista do dia; o catálogo permanece intacto; a ordem numérica dos itens restantes é renormalizada (1, 2...) e o item vizinho é selecionado automaticamente.
+### 1. Logotipo Dinâmico no Cabeçalho e Créditos
+1. Inicie o sistema no tema claro: o cabeçalho superior esquerdo deve mostrar **apenas a imagem do logotipo** (`logo.png`) em altura ~34 px, sem texto ao lado e sem indicação de versão.
+2. Vá até a aba **Configurações & Telas**, clique em **Editar Configurações**, troque o tema para **Modo Escuro** e clique em **Salvar**.
+3. **Resultado esperado**: o logotipo do cabeçalho alterna imediatamente para a versão com traços claros (`logo_escuro.png`). O rodapé de créditos de Configurações também exibe o logo atualizado e o texto `TeleLy v0.1.0`.
 
-### 2. Editar Música do Catálogo
-1. Clique com o botão direito em uma música do catálogo e selecione **Editar música** (ou selecione e clique no botão azul **Editar**).
-2. O diálogo abre preenchido com Título, Autor, Tom e Estrofes.
-3. Modifique uma estrofe ou adicione um novo parágrafo separado por linha em branco com `[Refrão]`.
-4. Salve as alterações.
-5. **Resultado esperado**: o catálogo e a lista de estrofes/cards atualizam imediatamente. Se a música estiver no telão, o slide projetado é atualizado na hora.
+### 2. Abas Principais em Azul Sólido Fixo
+1. Observe a barra de abas no tema claro e no tema escuro.
+2. **Resultado esperado**: as abas permanecem em azul sólido (`#2563eb`), com texto branco e ícones brancos nítidos. A aba selecionada ganha tom azul-marinho (`#172554`) e detalhe inferior destacado.
 
-### 3. Excluir Música do Catálogo
-1. Clique com o botão direito em uma música presente em algum repertório e selecione **Excluir do catálogo** (ou pressione `Delete` com o catálogo focado).
-2. **Resultado esperado**: uma caixa de confirmação pergunta se deseja excluir permanentemente e informa em quantos repertórios ela está inserida.
-3. Se a música estiver sendo projetada no momento, o sistema exibe aviso e bloqueia a exclusão até que a projeção seja encerrada.
+### 3. Barra Inferior da Aba Apresentações no Tema Claro e Escuro
+1. Abra a aba **Apresentações / Slides** no modo claro.
+2. **Resultado esperado**: a barra inferior possui fundo branco e borda suave. O campo numérico *Slide* (spinbox) tem altura confortável de 30 px, setas visíveis e sem bordas soltas. O botão *Iniciar Projeção* permanece em verde.
+3. Alterne para o modo escuro: a barra passa a ter fundo escuro harmonizado.
 
-### 4. Arrastar para Reordenar no Repertório (Drag and Drop)
-1. Com várias músicas no repertório do dia, clique e arraste um item para cima ou para baixo.
-2. Solte a música na nova posição.
-3. **Resultado esperado**: a numeração (1, 2, 3...) é atualizada instantaneamente e a nova ordem é salva no banco SQLite. Se houver uma música projetada, a projeção continua ininterrupta.
+### 4. Configurações Travadas, Edição e Proteção de Rolagem
+1. Entre na aba **Configurações & Telas**: todos os campos (tema, monitores, DPI, fundos) iniciam **desabilitados**.
+2. Role o mouse sobre os combos: nenhum valor é alterado.
+3. O botão **Abrir Pasta de Dados no Explorer** permanece habilitado e funcional.
+4. Clique em **Editar Configurações**: os botões da barra inferior mudam para **Salvar** e **Cancelar**, e os campos são liberados.
+5. Altere o DPI para 300 e clique em **Cancelar**: o valor volta a 150 e os campos são travados novamente.
+6. Clique em **Editar Configurações**, altere o DPI para 200, e tente clicar na aba *Bíblia* ou fechar o app:
+7. **Resultado esperado**: uma janela de confirmação pergunta se deseja *Salvar*, *Descartar* ou *Cancelar*. Ao clicar em *Salvar*, as alterações são salvas e a aba muda.
 
-### 5. Modo Claro (Padrão) vs Modo Escuro
-1. Inicie o sistema: ele deve abrir no **Modo Claro** com fundo branco e contraste nítido.
-2. Vá para a aba **Configurações & Telas**.
-3. Na seção *Aparência do Sistema (Tema)*, troque para **Modo Escuro**.
-4. **Resultado esperado**: todas as abas e janelas mudam instantaneamente para o tema escuro.
-5. Ao fechar e reabrir o programa, o tema escolhido é lembrado.
+### 5. Remoção Completa de Apresentação
+1. Na aba **Apresentações / Slides**, importe um PDF ou selecione uma apresentação existente.
+2. Verifique os slides carregados na grade e nos painéis *Em transmissão agora* e *Próximo*.
+3. Clique no botão vermelho **Remover Apresentação** (ou pressione a tecla `Delete` com a lista selecionada).
+4. **Resultado esperado**: exibe confirmação avisando expressamente que o PDF original não será apagado.
+5. Confirme a remoção: a apresentação é excluída do banco SQLite e da pasta `cache/slides`.
+6. Se a apresentação excluída estava aberta: a grade de miniaturas esvazia, o contador zera ("de 0") e os painéis de pré-visualização retornam ao estado vazio. Se houver outra apresentação na biblioteca, o vizinho é selecionado.
+7. Com a projeção no telão ativa com slides: clique em remover. O sistema pergunta se deseja interromper a projeção e remover.
 
-### 6. Identidade Visual e Créditos
-1. Verifique o ícone do aplicativo no canto da janela e na barra de tarefas do Windows (`logo.ico`).
-2. Verifique o logotipo no cabeçalho superior ao lado de **T-CULT** (`logo.png`).
-3. Verifique os ícones das 4 abas (`slide.png`, `biblia.png`, `musicas.png`, `config.png`).
-4. Na aba **Configurações & Telas**, role até o final do conteúdo: verifique o logo pequeno e os créditos:
-   `Sistema desenvolvido por Miquéias Teles, 2026. Todos os direitos reservados. T-Cult v0.1.0`.
+### 6. Botões de Teste Discretos no Canto Superior Direito
+1. Olhe para o canto superior direito do cabeçalho da janela principal.
+2. **Resultado esperado**: os botões **Janela de Teste** e **Testar Overlay** encontram-se discretos com estilo plano/ghost e fonte suave, ao lado de **Telão: DESATIVADO / AO VIVO**.
+3. Clique em **Janela de Teste**: a janela espelho 16:9 abre normalmente com título `TeleLy - Janela de Teste / Espelho (16:9)`.
+4. Clique em **Testar Overlay**: o versículo de teste sobrepõe a tela normalmente.
+
+### 7. Migração de Dados da Pasta T-Cult
+1. Para validar a migração de um usuário antigo: feche o app, crie a pasta `%APPDATA%\T-Cult\data` contendo um banco `tcult.db`.
+2. Garanta que `%APPDATA%\TeleLy` não exista (ou esteja vazia).
+3. Inicie o TeleLy: a pasta `%APPDATA%\TeleLy` é criada com todos os dados copiados e validados, marcada com `.migrated_from_legacy`, enquanto a pasta `%APPDATA%\T-Cult` é preservada intacta.

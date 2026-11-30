@@ -20,7 +20,7 @@ from app.models.song import SongStanza
 @pytest.fixture
 def temp_db(tmp_path):
     """Configura um banco de dados temporário para testes isolados."""
-    db_file = tmp_path / "test_tcult.db"
+    db_file = tmp_path / "test_telely.db"
     set_custom_db_path(db_file)
     run_migrations()
     yield db_file

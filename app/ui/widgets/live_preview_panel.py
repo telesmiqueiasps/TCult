@@ -129,20 +129,13 @@ class LivePreviewPanel(QWidget):
 
         # 1. Card "Em transmissão agora"
         self.card_live = QFrame(self)
-        self.card_live.setStyleSheet("""
-            QFrame {
-                background-color: #20202a;
-                border: 1px solid #323242;
-                border-radius: 6px;
-                padding: 4px;
-            }
-        """)
+        self.card_live.setProperty("class", "preview-card")
         l_live = QVBoxLayout(self.card_live)
         l_live.setContentsMargins(6, 6, 6, 6)
         l_live.setSpacing(4)
 
         header_live = QLabel("● EM TRANSMISSÃO AGORA")
-        header_live.setStyleSheet("font-weight: bold; font-size: 11px; color: #4caf50;")
+        header_live.setStyleSheet("font-weight: bold; font-size: 11px; color: #16a34a;")
         l_live.addWidget(header_live)
 
         self.canvas_live = LiveScreenCanvas(is_live_stream=True, parent=self.card_live)
@@ -157,14 +150,7 @@ class LivePreviewPanel(QWidget):
 
         # 2. Card "Próximo"
         self.card_next = QFrame(self)
-        self.card_next.setStyleSheet("""
-            QFrame {
-                background-color: #20202a;
-                border: 1px solid #323242;
-                border-radius: 6px;
-                padding: 4px;
-            }
-        """)
+        self.card_next.setProperty("class", "preview-card")
         l_next = QVBoxLayout(self.card_next)
         l_next.setContentsMargins(6, 6, 6, 6)
         l_next.setSpacing(4)

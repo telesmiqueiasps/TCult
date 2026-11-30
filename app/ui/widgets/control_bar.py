@@ -26,17 +26,8 @@ class ControlBarWidget(QFrame):
 
     def __init__(self, parent: Optional[QWidget] = None):
         super().__init__(parent)
-        self.setStyleSheet("""
-            ControlBarWidget {
-                background-color: #242430;
-                border: 1px solid #323242;
-                border-radius: 6px;
-                padding: 6px 12px;
-            }
-        """)
-
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(6, 6, 6, 6)
+        layout.setContentsMargins(8, 6, 8, 6)
         layout.setSpacing(10)
 
         # 1. Navegação de slides
@@ -59,14 +50,16 @@ class ControlBarWidget(QFrame):
         self.spin_slide = QSpinBox()
         self.spin_slide.setMinimum(1)
         self.spin_slide.setMaximum(1)
-        self.spin_slide.setFixedWidth(65)
+        self.spin_slide.setFixedWidth(70)
+        self.spin_slide.setFixedHeight(30)
         layout.addWidget(self.spin_slide)
 
         self.lbl_total = QLabel("de 0")
         layout.addWidget(self.lbl_total)
 
         self.btn_goto = QPushButton("Ir")
-        self.btn_goto.setFixedWidth(40)
+        self.btn_goto.setFixedWidth(42)
+        self.btn_goto.setFixedHeight(30)
         self.btn_goto.clicked.connect(self._on_goto_clicked)
         layout.addWidget(self.btn_goto)
 

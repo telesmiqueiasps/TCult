@@ -107,6 +107,19 @@ class ProjectionService(QObject):
         self._emit_slide_changed()
         self._notify_state_changed()
 
+    def unload_presentation(self) -> None:
+        """Descarrega a apresentação atual, limpando slides e índices."""
+        self._current_presentation = None
+        self._slides = []
+        self._current_slide_index = -1
+        if self._projection_source == "slides":
+            if self._is_live:
+                self.set_live(False, source="none")
+            else:
+                self._projection_source = "none"
+        self._emit_slide_changed()
+        self._notify_state_changed()
+
     def next_slide(self) -> bool:
         """Avança para o próximo slide da camada base (mesmo com overlay ativo)."""
         if not self._slides or self._current_slide_index >= len(self._slides) - 1:

@@ -1,5 +1,14 @@
-"""Folha de estilos (QSS) para temas Claro e Escuro do T-Cult."""
+"""Folha de estilos (QSS) para temas Claro e Escuro do TeleLy."""
 from __future__ import annotations
+
+# ==============================================================================
+# TOKENS DE CORES FIXAS DAS ABAS PRINCIPAIS (independentes do tema claro/escuro)
+# ==============================================================================
+TAB_BAR_BG_SOLID = "#2563eb"          # Azul sólido padrão das abas
+TAB_BAR_HOVER_SOLID = "#1d4ed8"       # Azul intermediário ao passar o mouse
+TAB_BAR_SELECTED_SOLID = "#172554"    # Azul-marinho sólido para a aba selecionada
+TAB_BAR_ACCENT_LINE = "#60a5fa"       # Detalhe discreto de destaque inferior
+TAB_BAR_TEXT_COLOR = "#ffffff"        # Texto sempre branco
 
 # ==========================================
 # ☀️ TEMA CLARO MODERNO (PADRÃO DE FÁBRICA)
@@ -28,23 +37,25 @@ QTabWidget::pane {
 }
 
 QTabBar::tab {
-    background-color: #e2e8f0;
-    color: #475569;
+    background-color: #2563eb;
+    color: #ffffff;
     padding: 9px 20px;
     margin-right: 4px;
     border-top-left-radius: 6px;
     border-top-right-radius: 6px;
     font-weight: 600;
+    border-bottom: 2px solid transparent;
 }
 
 QTabBar::tab:selected {
-    background-color: #2563eb;
+    background-color: #172554;
     color: #ffffff;
+    border-bottom: 2px solid #60a5fa;
 }
 
 QTabBar::tab:hover:!selected {
-    background-color: #cbd5e1;
-    color: #0f172a;
+    background-color: #1d4ed8;
+    color: #ffffff;
 }
 
 /* Botões Gerais */
@@ -220,14 +231,93 @@ QPushButton.btn-live:hover {
     background-color: #15803d;
 }
 
+/* Botões Ghost para o Cabeçalho */
+QPushButton.btn-ghost {
+    background-color: transparent;
+    color: #475569;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    padding: 3px 8px;
+    font-size: 11px;
+    font-weight: 500;
+}
+
+QPushButton.btn-ghost:hover {
+    background-color: #f1f5f9;
+    color: #0f172a;
+    border-color: #94a3b8;
+}
+
+QPushButton.btn-ghost:pressed {
+    background-color: #e2e8f0;
+}
+
+/* Barra de Controles de Projeção (Aba Apresentações) */
+ControlBarWidget {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 6px 12px;
+}
+
+ControlBarWidget QLabel {
+    color: #1e293b;
+    font-size: 13px;
+    background-color: transparent;
+}
+
+/* Cards de Pré-visualização (LivePreviewPanel) */
+QFrame.preview-card {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 4px;
+}
+
 /* Campos de Entrada */
-QLineEdit, QSpinBox, QComboBox, QDateEdit, QTextEdit {
+QLineEdit, QComboBox, QDateEdit, QTextEdit {
     background-color: #ffffff;
     color: #1e293b;
     border: 1px solid #cbd5e1;
     border-radius: 5px;
     padding: 6px 10px;
     min-height: 24px;
+}
+
+QSpinBox {
+    background-color: #ffffff;
+    color: #1e293b;
+    border: 1px solid #cbd5e1;
+    border-radius: 5px;
+    padding: 2px 20px 2px 6px;
+    min-height: 24px;
+}
+
+QSpinBox::up-button {
+    subcontrol-origin: border;
+    subcontrol-position: top right;
+    width: 18px;
+    border-left: 1px solid #cbd5e1;
+    border-bottom: 1px solid #cbd5e1;
+    border-top-right-radius: 4px;
+    background-color: #f8fafc;
+}
+
+QSpinBox::up-button:hover {
+    background-color: #e2e8f0;
+}
+
+QSpinBox::down-button {
+    subcontrol-origin: border;
+    subcontrol-position: bottom right;
+    width: 18px;
+    border-left: 1px solid #cbd5e1;
+    border-bottom-right-radius: 4px;
+    background-color: #f8fafc;
+}
+
+QSpinBox::down-button:hover {
+    background-color: #e2e8f0;
 }
 
 QLineEdit:focus, QSpinBox:focus, QComboBox:focus, QDateEdit:focus, QTextEdit:focus {
@@ -402,22 +492,24 @@ QTabWidget::pane {
 }
 
 QTabBar::tab {
-    background-color: #262630;
-    color: #a0a0b0;
+    background-color: #2563eb;
+    color: #ffffff;
     padding: 9px 20px;
     margin-right: 4px;
     border-top-left-radius: 6px;
     border-top-right-radius: 6px;
     font-weight: 600;
+    border-bottom: 2px solid transparent;
 }
 
 QTabBar::tab:selected {
-    background-color: #3d5afe;
+    background-color: #172554;
     color: #ffffff;
+    border-bottom: 2px solid #60a5fa;
 }
 
 QTabBar::tab:hover:!selected {
-    background-color: #323240;
+    background-color: #1d4ed8;
     color: #ffffff;
 }
 
@@ -587,14 +679,93 @@ QPushButton.btn-live:hover {
     background-color: #388e3c;
 }
 
+/* Botões Ghost para o Cabeçalho */
+QPushButton.btn-ghost {
+    background-color: transparent;
+    color: #94a3b8;
+    border: 1px solid #38384a;
+    border-radius: 4px;
+    padding: 3px 8px;
+    font-size: 11px;
+    font-weight: 500;
+}
+
+QPushButton.btn-ghost:hover {
+    background-color: #242430;
+    color: #f0f0f5;
+    border-color: #4f4f66;
+}
+
+QPushButton.btn-ghost:pressed {
+    background-color: #1a1a24;
+}
+
+/* Barra de Controles de Projeção (Aba Apresentações) */
+ControlBarWidget {
+    background-color: #242430;
+    border: 1px solid #323242;
+    border-radius: 6px;
+    padding: 6px 12px;
+}
+
+ControlBarWidget QLabel {
+    color: #d0d0e0;
+    font-size: 13px;
+    background-color: transparent;
+}
+
+/* Cards de Pré-visualização (LivePreviewPanel) */
+QFrame.preview-card {
+    background-color: #20202a;
+    border: 1px solid #323242;
+    border-radius: 6px;
+    padding: 4px;
+}
+
 /* Campos de Texto */
-QLineEdit, QSpinBox, QComboBox, QDateEdit, QTextEdit {
+QLineEdit, QComboBox, QDateEdit, QTextEdit {
     background-color: #262632;
     color: #f0f0f5;
     border: 1px solid #3a3a4c;
     border-radius: 5px;
     padding: 6px 10px;
     min-height: 24px;
+}
+
+QSpinBox {
+    background-color: #262632;
+    color: #f0f0f5;
+    border: 1px solid #3a3a4c;
+    border-radius: 5px;
+    padding: 2px 20px 2px 6px;
+    min-height: 24px;
+}
+
+QSpinBox::up-button {
+    subcontrol-origin: border;
+    subcontrol-position: top right;
+    width: 18px;
+    border-left: 1px solid #3a3a4c;
+    border-bottom: 1px solid #3a3a4c;
+    border-top-right-radius: 4px;
+    background-color: #242430;
+}
+
+QSpinBox::up-button:hover {
+    background-color: #323242;
+}
+
+QSpinBox::down-button {
+    subcontrol-origin: border;
+    subcontrol-position: bottom right;
+    width: 18px;
+    border-left: 1px solid #3a3a4c;
+    border-bottom-right-radius: 4px;
+    background-color: #242430;
+}
+
+QSpinBox::down-button:hover {
+    background-color: #323242;
 }
 
 QLineEdit:focus, QSpinBox:focus, QComboBox:focus, QDateEdit:focus, QTextEdit:focus {

@@ -14,7 +14,7 @@ MigrationStep = Tuple[int, str, Callable[[sqlite3.Connection], None]]
 
 
 def _migration_v1(conn: sqlite3.Connection) -> None:
-    """Cria o esquema inicial completo do T-Cult."""
+    """Cria o esquema inicial completo do TeleLy."""
     cursor = conn.cursor()
 
     # 1. Apresentações e Slides

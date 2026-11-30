@@ -1,4 +1,4 @@
-"""Módulo de serviços do T-Cult."""
+"""Módulo de serviços do TeleLy."""
 from app.services.pdf_service import PdfService, PdfImportWorker, PdfImportError
 from app.services.presentation_service import PresentationService
 

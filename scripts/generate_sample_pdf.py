@@ -8,7 +8,7 @@ def generate_sample_sermon_pdf(output_path: str = "amostra_culto.pdf") -> Path:
     doc = fitz.open()
 
     slides_content = [
-        ("T-CULT - SISTEMA DE PROJEÇÃO", "Culto de Celebração e Adoração", (24, 24, 34), (61, 90, 254)),
+        ("TELELY - SISTEMA DE PROJEÇÃO", "Culto de Celebração e Adoração", (24, 24, 34), (61, 90, 254)),
         ("LEITURA BÍBLICA INICIAL", "Salmos 100:1-5\nCelebrai com júbilo ao SENHOR, todas as terras.", (18, 22, 38), (76, 175, 80)),
         ("MOMENTO DE LOUVOR", "Graças e louvores rendemos ao Rei dos reis.", (32, 20, 28), (255, 152, 0)),
         ("MENSAGEM PASTORAL", "Tema: Vivendo pela Fé e Esperança\nTexto Base: Hebreus 11:1", (20, 28, 36), (33, 150, 243)),

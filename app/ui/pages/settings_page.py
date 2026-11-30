@@ -5,7 +5,7 @@ import logging
 from typing import Optional
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtCore import Qt, QUrl, Signal, QEvent, QObject
 from PySide6.QtGui import QGuiApplication, QDesktopServices, QPixmap
 from PySide6.QtWidgets import (
     QWidget,
@@ -37,7 +37,18 @@ from app.core.paths import get_base_data_dir, get_icon_path
 from app.db.repositories.settings_repo import SettingsRepository
 from app.db.repositories.bible_repo import BibleRepository
 
-logger = logging.getLogger("tcult.settings_page")
+logger = logging.getLogger("telely.settings_page")
+
+
+class UnfocusedWheelBlocker(QObject):
+    """Filtro de evento que bloqueia o wheelEvent caso o controle não tenha foco."""
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Wheel:
+            if not obj.hasFocus():
+                event.ignore()
+                return True
+        return super().eventFilter(obj, event)
 
 
 class SettingsPage(QWidget):
@@ -56,8 +67,19 @@ class SettingsPage(QWidget):
         self.settings_repo = settings_repo
         self.bible_repo = bible_repo or BibleRepository()
         self.projection_service = projection_service
+
+        self._is_editing: bool = False
+        self._snapshot_theme: str = DEFAULT_THEME_MODE
+        self._snapshot_screen: str = ""
+        self._snapshot_dpi: str = "150"
+        self._snapshot_always_test: bool = False
+
+        self._wheel_blocker = UnfocusedWheelBlocker(self)
+
         self._init_ui()
         self.load_saved_settings()
+        self._take_snapshot()
+        self.set_locked(True)
 
     def _init_ui(self) -> None:
         root_layout = QVBoxLayout(self)
@@ -76,7 +98,7 @@ class SettingsPage(QWidget):
         layout.setContentsMargins(20, 18, 20, 18)
         layout.setSpacing(16)
 
-        lbl_title = QLabel("Configurações do T-Cult")
+        lbl_title = QLabel("Configurações do TeleLy")
         lbl_title.setStyleSheet("font-size: 18px; font-weight: bold;")
         layout.addWidget(lbl_title)
 
@@ -97,6 +119,8 @@ class SettingsPage(QWidget):
         self.combo_theme.setMinimumHeight(34)
         self.combo_theme.addItem("Modo Claro (Padrão)", THEME_LIGHT)
         self.combo_theme.addItem("Modo Escuro", THEME_DARK)
+        self.combo_theme.setFocusPolicy(Qt.StrongFocus)
+        self.combo_theme.installEventFilter(self._wheel_blocker)
         self.combo_theme.currentIndexChanged.connect(self._on_theme_combo_changed)
         theme_row.addWidget(self.combo_theme, stretch=1)
         t_layout.addLayout(theme_row)
@@ -121,6 +145,8 @@ class SettingsPage(QWidget):
         screen_row.setSpacing(10)
         self.combo_screens = QComboBox()
         self.combo_screens.setMinimumHeight(34)
+        self.combo_screens.setFocusPolicy(Qt.StrongFocus)
+        self.combo_screens.installEventFilter(self._wheel_blocker)
         screen_row.addWidget(self.combo_screens, stretch=1)
 
         self.btn_refresh_screens = QPushButton("Atualizar Monitores")
@@ -152,6 +178,8 @@ class SettingsPage(QWidget):
         self.combo_dpi.addItem("150 DPI (Recomendado - 1080p)", "150")
         self.combo_dpi.addItem("200 DPI (Alta nitidez - 1440p)", "200")
         self.combo_dpi.addItem("300 DPI (Ultra - 4K)", "300")
+        self.combo_dpi.setFocusPolicy(Qt.StrongFocus)
+        self.combo_dpi.installEventFilter(self._wheel_blocker)
         r_layout.addWidget(self.combo_dpi)
 
         layout.addWidget(group_render)
@@ -216,13 +244,11 @@ class SettingsPage(QWidget):
         c_layout.setSpacing(4)
         c_layout.setAlignment(Qt.AlignCenter)
 
-        logo_path = get_icon_path("logo.png")
-        if logo_path and logo_path.exists():
-            lbl_logo = QLabel()
-            pix = QPixmap(str(logo_path)).scaledToHeight(36, Qt.SmoothTransformation)
-            lbl_logo.setPixmap(pix)
-            lbl_logo.setAlignment(Qt.AlignCenter)
-            c_layout.addWidget(lbl_logo)
+        self.lbl_credits_logo = QLabel()
+        self.lbl_credits_logo.setAlignment(Qt.AlignCenter)
+        current_theme = self.settings_repo.get(CONFIG_KEY_THEME_MODE, DEFAULT_THEME_MODE)
+        self.update_theme_logo(current_theme)
+        c_layout.addWidget(self.lbl_credits_logo)
 
         lbl_c1 = QLabel(f"Sistema desenvolvido por {APP_AUTHOR}, {APP_YEAR}.")
         lbl_c1.setAlignment(Qt.AlignCenter)
@@ -234,7 +260,7 @@ class SettingsPage(QWidget):
         lbl_c2.setStyleSheet("font-size: 11px; opacity: 0.7;")
         c_layout.addWidget(lbl_c2)
 
-        lbl_c3 = QLabel(f"T-Cult v{APP_VERSION}")
+        lbl_c3 = QLabel(f"TeleLy v{APP_VERSION}")
         lbl_c3.setAlignment(Qt.AlignCenter)
         lbl_c3.setStyleSheet("font-size: 11px; font-weight: bold; opacity: 0.7;")
         c_layout.addWidget(lbl_c3)
@@ -246,20 +272,83 @@ class SettingsPage(QWidget):
         self.scroll_area.setWidget(content_widget)
         root_layout.addWidget(self.scroll_area, stretch=1)
 
-        # 2. Barra Fixa de Rodapé com Botão Salvar (Requisito 5)
+        # 2. Barra Fixa de Rodapé com Botões Editar / Cancelar / Salvar (Requisito 5)
         footer_frame = QFrame(self)
         footer_frame.setStyleSheet("border-top: 1px solid rgba(140, 150, 170, 0.25);")
         footer_layout = QHBoxLayout(footer_frame)
         footer_layout.setContentsMargins(20, 10, 20, 12)
+        footer_layout.setSpacing(10)
 
         footer_layout.addStretch(1)
-        self.btn_save = QPushButton("Salvar Configurações")
-        self.btn_save.setProperty("class", "btn-primary")
-        self.btn_save.setFixedSize(200, 38)
+
+        self.btn_edit = QPushButton("Editar Configurações")
+        self.btn_edit.setProperty("class", "btn-primary")
+        self.btn_edit.setFixedSize(180, 36)
+        self.btn_edit.clicked.connect(self.start_editing)
+        footer_layout.addWidget(self.btn_edit)
+
+        self.btn_cancel = QPushButton("Cancelar")
+        self.btn_cancel.setFixedSize(110, 36)
+        self.btn_cancel.clicked.connect(self.cancel_settings)
+        self.btn_cancel.setVisible(False)
+        footer_layout.addWidget(self.btn_cancel)
+
+        self.btn_save = QPushButton("Salvar")
+        self.btn_save.setProperty("class", "btn-success")
+        self.btn_save.setFixedSize(130, 36)
         self.btn_save.clicked.connect(self.save_settings)
+        self.btn_save.setVisible(False)
         footer_layout.addWidget(self.btn_save)
 
         root_layout.addWidget(footer_frame)
+
+    def update_theme_logo(self, theme_mode: str) -> None:
+        """Atualiza a imagem do logo nos créditos conforme o tema."""
+        if not hasattr(self, "lbl_credits_logo"):
+            return
+        if theme_mode == THEME_DARK:
+            primary_name = "logo_escuro.png"
+            fallback_name = "logo.png"
+        else:
+            primary_name = "logo.png"
+            fallback_name = "logo_escuro.png"
+
+        logo_path = get_icon_path(primary_name)
+        if not (logo_path and logo_path.exists()):
+            logo_path = get_icon_path(fallback_name)
+
+        if logo_path and logo_path.exists():
+            pix = QPixmap(str(logo_path))
+            if not pix.isNull():
+                self.lbl_credits_logo.setPixmap(pix.scaledToHeight(32, Qt.SmoothTransformation))
+
+    def set_locked(self, locked: bool) -> None:
+        """Trava ou destrava os campos da tela de configurações."""
+        self._is_editing = not locked
+        self.combo_theme.setEnabled(not locked)
+        self.combo_screens.setEnabled(not locked)
+        self.btn_refresh_screens.setEnabled(not locked)
+        self.chk_always_test_window.setEnabled(not locked)
+        self.combo_dpi.setEnabled(not locked)
+        self.btn_cfg_bible_bg.setEnabled(not locked)
+        self.btn_cfg_song_bg.setEnabled(not locked)
+        self.btn_open_data_folder.setEnabled(True)  # Sempre habilitado!
+
+        self.btn_edit.setVisible(locked)
+        self.btn_save.setVisible(not locked)
+        self.btn_cancel.setVisible(not locked)
+
+    def _take_snapshot(self) -> None:
+        """Armazena os valores atuais para permitir reversão em caso de cancelamento."""
+        self._snapshot_theme = self.combo_theme.currentData() or DEFAULT_THEME_MODE
+        self._snapshot_screen = self.combo_screens.currentData() or ""
+        self._snapshot_dpi = self.combo_dpi.currentData() or "150"
+        self._snapshot_always_test = self.chk_always_test_window.isChecked()
+
+    def start_editing(self) -> None:
+        """Habilita a edição dos campos."""
+        self._take_snapshot()
+        self.set_locked(False)
 
     def detect_screens(self) -> None:
         """Detecta todas as telas disponíveis no sistema operacional."""
@@ -304,14 +393,17 @@ class SettingsPage(QWidget):
             self.combo_theme.setCurrentIndex(idx_theme)
             self.combo_theme.blockSignals(False)
 
+        self._take_snapshot()
+
     def _on_theme_combo_changed(self, index: int) -> None:
         theme_mode = self.combo_theme.currentData()
         if theme_mode:
             self.settings_repo.set(CONFIG_KEY_THEME_MODE, theme_mode)
             self.theme_changed.emit(theme_mode)
+            self.update_theme_logo(theme_mode)
 
     def save_settings(self) -> None:
-        """Persiste as preferências do usuário no banco SQLite."""
+        """Persiste as preferências do usuário no banco SQLite e volta a travar."""
         screen_name = self.combo_screens.currentData()
         if screen_name:
             self.settings_repo.set(CONFIG_KEY_PROJECTOR_SCREEN, str(screen_name))
@@ -326,9 +418,80 @@ class SettingsPage(QWidget):
         theme_mode = self.combo_theme.currentData() or DEFAULT_THEME_MODE
         self.settings_repo.set(CONFIG_KEY_THEME_MODE, theme_mode)
         self.theme_changed.emit(theme_mode)
+        self.update_theme_logo(theme_mode)
+
+        self._take_snapshot()
+        self.set_locked(True)
 
         logger.info("Configurações salvas: tela=%s, dpi=%s, espelho=%s, tema=%s", screen_name, dpi_val, always_open_str, theme_mode)
         QMessageBox.information(self, "Sucesso", "Configurações salvas com sucesso!")
+
+    def cancel_settings(self) -> None:
+        """Descarta as alterações, restaura os valores anteriores e volta a travar."""
+        idx_theme = self.combo_theme.findData(self._snapshot_theme)
+        if idx_theme >= 0:
+            self.combo_theme.blockSignals(True)
+            self.combo_theme.setCurrentIndex(idx_theme)
+            self.combo_theme.blockSignals(False)
+        self.settings_repo.set(CONFIG_KEY_THEME_MODE, self._snapshot_theme)
+        self.theme_changed.emit(self._snapshot_theme)
+        self.update_theme_logo(self._snapshot_theme)
+
+        idx_screen = self.combo_screens.findData(self._snapshot_screen)
+        if idx_screen >= 0:
+            self.combo_screens.setCurrentIndex(idx_screen)
+
+        idx_dpi = self.combo_dpi.findData(self._snapshot_dpi)
+        if idx_dpi >= 0:
+            self.combo_dpi.setCurrentIndex(idx_dpi)
+
+        self.chk_always_test_window.setChecked(self._snapshot_always_test)
+
+        self.set_locked(True)
+
+    def has_unsaved_changes(self) -> bool:
+        """Retorna True se estiver em modo de edição com valores modificados."""
+        if not self._is_editing:
+            return False
+        current_theme = self.combo_theme.currentData() or DEFAULT_THEME_MODE
+        current_screen = self.combo_screens.currentData() or ""
+        current_dpi = self.combo_dpi.currentData() or "150"
+        current_always = self.chk_always_test_window.isChecked()
+
+        return (
+            current_theme != self._snapshot_theme
+            or current_screen != self._snapshot_screen
+            or current_dpi != self._snapshot_dpi
+            or current_always != self._snapshot_always_test
+        )
+
+    def prompt_unsaved_changes(self) -> str:
+        """Pergunta ao usuário se deseja Salvar, Descartar ou Cancelar.
+        
+        Retorna 'save', 'discard' ou 'cancel'.
+        """
+        if not self.has_unsaved_changes():
+            return "discard"
+
+        msg_box = QMessageBox(self)
+        msg_box.setWindowTitle("Alterações Não Salvas")
+        msg_box.setText("Existem configurações alteradas que ainda não foram salvas.")
+        msg_box.setInformativeText("Deseja salvar as alterações agora?")
+        btn_save = msg_box.addButton("Salvar", QMessageBox.AcceptRole)
+        btn_discard = msg_box.addButton("Descartar", QMessageBox.DestructiveRole)
+        btn_cancel = msg_box.addButton("Cancelar", QMessageBox.RejectRole)
+        msg_box.setDefaultButton(btn_save)
+        msg_box.exec()
+
+        clicked = msg_box.clickedButton()
+        if clicked == btn_save:
+            self.save_settings()
+            return "save"
+        elif clicked == btn_discard:
+            self.cancel_settings()
+            return "discard"
+        else:
+            return "cancel"
 
     def _open_data_folder(self) -> None:
         """Abre a pasta local de dados no Windows Explorer."""

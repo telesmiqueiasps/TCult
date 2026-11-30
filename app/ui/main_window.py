@@ -1,11 +1,11 @@
-"""Janela principal do operador (Console de Controle do T-Cult)."""
+"""Janela principal do operador (Console de Controle do TeleLy)."""
 from __future__ import annotations
 
 import logging
 import sys
 from typing import Optional
 
-from PySide6.QtCore import Qt, QSize
+from PySide6.QtCore import Qt, QSize, QEvent, QObject
 from PySide6.QtGui import QIcon, QKeySequence, QShortcut, QKeyEvent, QPixmap
 from PySide6.QtWidgets import (
     QMainWindow,
@@ -39,7 +39,29 @@ from app.ui.pages.songs_page import SongsPage
 from app.ui.projection_window import ProjectionWindow, ProjectionMirrorWindow
 from app.ui.styles import get_theme_qss
 
-logger = logging.getLogger("tcult.main_window")
+logger = logging.getLogger("telely.main_window")
+
+
+class TabBarEventFilter(QObject):
+    """Filtro para interceptar clique nas abas caso existam configurações pendentes de salvar."""
+
+    def __init__(self, main_window: MainWindow):
+        super().__init__(main_window)
+        self.main_window = main_window
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.MouseButtonPress:
+            pos = event.pos()
+            tab_index = self.main_window.tabs.tabBar().tabAt(pos)
+            settings_index = self.main_window.tabs.indexOf(self.main_window.page_settings)
+            current_index = self.main_window.tabs.currentIndex()
+            if current_index == settings_index and tab_index != settings_index and tab_index >= 0:
+                if self.main_window.page_settings.has_unsaved_changes():
+                    result = self.main_window.page_settings.prompt_unsaved_changes()
+                    if result == "cancel":
+                        event.ignore()
+                        return True
+        return super().eventFilter(obj, event)
 
 
 class MainWindow(QMainWindow):
@@ -70,14 +92,14 @@ class MainWindow(QMainWindow):
         self._connect_signals()
 
     def _init_window(self) -> None:
-        self.setWindowTitle(f"{APP_TITLE} - v{APP_VERSION}")
+        self.setWindowTitle("TeleLy")
         self.setMinimumSize(960, 600)
 
         # Configura AppUserModelID no Windows para agrupar e exibir ícone correto
         if sys.platform == "win32":
             try:
                 import ctypes
-                ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("tcult.projection.system.1.0")
+                ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("TeleLy.App")
             except Exception as e:
                 logger.debug("Não foi possível definir AppUserModelID: %s", e)
 
@@ -90,6 +112,31 @@ class MainWindow(QMainWindow):
         theme_mode = self.settings_repo.get(CONFIG_KEY_THEME_MODE, DEFAULT_THEME_MODE)
         self.apply_theme(theme_mode)
 
+    def _update_header_logo(self, theme_mode: str) -> None:
+        """Atualiza a imagem do logotipo do cabeçalho mantendo proporção (~34px)."""
+        if not hasattr(self, "lbl_logo"):
+            return
+
+        if theme_mode == "dark":
+            primary_name = "logo_escuro.png"
+            fallback_name = "logo.png"
+        else:
+            primary_name = "logo.png"
+            fallback_name = "logo_escuro.png"
+
+        logo_path = get_icon_path(primary_name)
+        if not (logo_path and logo_path.exists()):
+            logger.warning("Ícone de logo '%s' não encontrado. Tentando fallback '%s'.", primary_name, fallback_name)
+            logo_path = get_icon_path(fallback_name)
+
+        if logo_path and logo_path.exists():
+            pix = QPixmap(str(logo_path))
+            if not pix.isNull():
+                scaled = pix.scaledToHeight(34, Qt.SmoothTransformation)
+                self.lbl_logo.setPixmap(scaled)
+        else:
+            logger.warning("Nenhum arquivo de logotipo encontrado em resources/icons/.")
+
     def apply_theme(self, theme_mode: str) -> None:
         """Aplica a folha de estilos do tema (claro ou escuro) na aplicação."""
         from PySide6.QtWidgets import QApplication
@@ -100,48 +147,49 @@ class MainWindow(QMainWindow):
         else:
             self.setStyleSheet(qss)
 
+        self._update_header_logo(theme_mode)
+        if hasattr(self, "page_settings"):
+            self.page_settings.update_theme_logo(theme_mode)
+
     def _init_ui(self) -> None:
         central_widget = QWidget(self)
         self.setCentralWidget(central_widget)
 
         root_layout = QVBoxLayout(central_widget)
-        root_layout.setContentsMargins(10, 10, 10, 10)
+        root_layout.setContentsMargins(10, 8, 10, 8)
         root_layout.setSpacing(6)
 
-        # Barra de Ferramentas / Status Superior
+        # Barra de Ferramentas / Cabeçalho Superior
         top_bar = QHBoxLayout()
+        top_bar.setContentsMargins(4, 2, 4, 4)
+        top_bar.setSpacing(8)
 
-        # Logo no cabeçalho (~28px de altura)
-        logo_path = get_icon_path("logo.png")
-        if logo_path and logo_path.exists():
-            lbl_logo = QLabel()
-            pix = QPixmap(str(logo_path)).scaledToHeight(28, Qt.SmoothTransformation)
-            lbl_logo.setPixmap(pix)
-            top_bar.addWidget(lbl_logo)
-            top_bar.addSpacing(4)
+        # 1. Canto esquerdo: APENAS a imagem do logotipo (sem texto de marca nem versão)
+        self.lbl_logo = QLabel(self)
+        current_theme = self.settings_repo.get(CONFIG_KEY_THEME_MODE, DEFAULT_THEME_MODE)
+        self._update_header_logo(current_theme)
+        top_bar.addWidget(self.lbl_logo)
 
-        lbl_brand = QLabel(f"<b>T-CULT</b> <span style='opacity: 0.6;'>v{APP_VERSION}</span>")
-        lbl_brand.setStyleSheet("font-size: 15px; color: #2563eb;")
-        top_bar.addWidget(lbl_brand)
+        # Espaço flexível
+        top_bar.addStretch(1)
 
-        top_bar.addSpacing(16)
-
-        # Botão Janela de Teste / Espelho 16:9
+        # 2. Canto direito: Botões de teste discretos (estilo ghost/plano) e status do telão
         self.btn_test_window = QPushButton("Janela de Teste")
+        self.btn_test_window.setProperty("class", "btn-ghost")
         self.btn_test_window.setToolTip("Abre uma janela 16:9 espelhando fielmente o que vai para o telão")
         self.btn_test_window.clicked.connect(self._toggle_test_mirror_window)
         top_bar.addWidget(self.btn_test_window)
 
-        # Botão de Teste Rápido de Overlay (Requisito da arquitetura)
         self.btn_test_overlay = QPushButton("Testar Overlay")
+        self.btn_test_overlay.setProperty("class", "btn-ghost")
         self.btn_test_overlay.setToolTip("Abre um versículo de teste na camada sobreposta")
         self.btn_test_overlay.clicked.connect(self._trigger_sample_overlay)
         top_bar.addWidget(self.btn_test_overlay)
 
-        top_bar.addStretch(1)
+        top_bar.addSpacing(6)
 
         self.lbl_projection_status = QLabel("Telão: DESATIVADO")
-        self.lbl_projection_status.setStyleSheet("color: #9e9e9e; font-weight: 600; font-size: 12px;")
+        self.lbl_projection_status.setStyleSheet("color: #94a3b8; font-weight: 600; font-size: 11px;")
         top_bar.addWidget(self.lbl_projection_status)
 
         root_layout.addLayout(top_bar)
@@ -199,6 +247,11 @@ class MainWindow(QMainWindow):
             self.tabs.addTab(self.page_settings, QIcon(str(config_icon)), "Configurações & Telas")
         else:
             self.tabs.addTab(self.page_settings, "Configurações & Telas")
+
+        self._tab_bar_filter = TabBarEventFilter(self)
+        self.tabs.tabBar().installEventFilter(self._tab_bar_filter)
+        self._last_tab_index = 0
+        self.tabs.currentChanged.connect(self._on_tab_changed)
 
         root_layout.addWidget(self.tabs, stretch=1)
 
@@ -403,11 +456,11 @@ class MainWindow(QMainWindow):
     def _on_projection_toggled(self, is_live: bool) -> None:
         if is_live:
             self.lbl_projection_status.setText("Telão: AO VIVO")
-            self.lbl_projection_status.setStyleSheet("color: #4caf50; font-weight: bold; font-size: 12px;")
+            self.lbl_projection_status.setStyleSheet("color: #16a34a; font-weight: bold; font-size: 11px;")
             self.status_bar.showMessage("Projeção ATIVA na segunda tela / modo teste.")
         else:
             self.lbl_projection_status.setText("Telão: DESATIVADO")
-            self.lbl_projection_status.setStyleSheet("color: #9e9e9e; font-weight: 600; font-size: 12px;")
+            self.lbl_projection_status.setStyleSheet("color: #94a3b8; font-weight: 600; font-size: 11px;")
             self.status_bar.showMessage("Projeção encerrada.")
             if self.projection_window:
                 self.projection_window.close()
@@ -427,8 +480,28 @@ class MainWindow(QMainWindow):
         self.projection_service.show_overlay(overlay)
         self.status_bar.showMessage("Overlay de teste projetado! Pressione ESC ou o botão amarelo para voltar ao slide.")
 
+    def _on_tab_changed(self, new_index: int) -> None:
+        """Trata a navegação de abas verificando se configurações possuem edições pendentes."""
+        if hasattr(self, "page_settings"):
+            settings_index = self.tabs.indexOf(self.page_settings)
+            if hasattr(self, "_last_tab_index") and self._last_tab_index == settings_index and new_index != settings_index:
+                if self.page_settings.has_unsaved_changes():
+                    result = self.page_settings.prompt_unsaved_changes()
+                    if result == "cancel":
+                        self.tabs.blockSignals(True)
+                        self.tabs.setCurrentIndex(settings_index)
+                        self.tabs.blockSignals(False)
+                        return
+        self._last_tab_index = new_index
+
     def closeEvent(self, event) -> None:
-        """Ao fechar a tela do operador, garante o fechamento da janela de projeção e espelho."""
+        """Ao fechar a tela do operador, valida alterações pendentes e fecha projeção e espelho."""
+        if hasattr(self, "page_settings") and self.page_settings.has_unsaved_changes():
+            result = self.page_settings.prompt_unsaved_changes()
+            if result == "cancel":
+                event.ignore()
+                return
+
         if self.projection_window:
             self.projection_window.close()
             self.projection_window = None

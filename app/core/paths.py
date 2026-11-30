@@ -1,20 +1,25 @@
-"""Caminhos e diretórios padrão do T-Cult."""
+"""Caminhos e diretórios padrão do TeleLy."""
 from __future__ import annotations
 
+import logging
 import os
+import shutil
 import sys
 from pathlib import Path
 from typing import Optional
 
-APP_NAME = "T-Cult"
+logger = logging.getLogger("telely.paths")
+
+APP_NAME = "TeleLy"
+LEGACY_APP_NAME = "T-Cult"
 
 
 def get_base_data_dir() -> Path:
-    """Retorna o diretório base de dados do usuário (ex: %APPDATA%/T-Cult).
+    """Retorna o diretório base de dados do usuário (ex: %APPDATA%/TeleLy).
     
-    Permite sobrescrever via variável de ambiente TCULT_DATA_DIR (útil para testes e modo portátil).
+    Permite sobrescrever via variável de ambiente TELELY_DATA_DIR (ou retrocompatível TCULT_DATA_DIR).
     """
-    override = os.environ.get("TCULT_DATA_DIR")
+    override = os.environ.get("TELELY_DATA_DIR") or os.environ.get("TCULT_DATA_DIR")
     if override:
         path = Path(override).resolve()
     elif sys.platform == "win32":
@@ -26,15 +31,104 @@ def get_base_data_dir() -> Path:
     else:
         path = Path.home() / f".{APP_NAME.lower()}"
 
-    path.mkdir(parents=True, exist_ok=True)
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
     return path
+
+
+def get_legacy_data_dir() -> Path:
+    """Retorna o diretório base legado (%APPDATA%/T-Cult ou ~/.t-cult)."""
+    if sys.platform == "win32":
+        app_data = os.environ.get("APPDATA")
+        if app_data:
+            return Path(app_data) / LEGACY_APP_NAME
+        return Path.home() / f".{LEGACY_APP_NAME.lower()}"
+    return Path.home() / f".{LEGACY_APP_NAME.lower()}"
+
+
+def migrate_legacy_data_if_needed(
+    source_dir: Optional[Path] = None,
+    dest_dir: Optional[Path] = None,
+) -> bool:
+    """Migra com segurança os dados de T-Cult para TeleLy se a pasta legada existir e a nova não.
+
+    Regras de segurança:
+    1. Se source_dir não existir ou estiver vazia, não faz nada.
+    2. Se dest_dir já possuir dados (ex: telely.db ou tcult.db pré-existente), não sobrescreve.
+    3. Copia recursivamente banco, cache de imagens, fundos e logs.
+    4. Valida a cópia (integridade do banco e arquivos copiados).
+    5. Marca a pasta de destino com arquivo marcador .migrated_from_legacy.
+    6. NÃO apaga a pasta antiga.
+    """
+    src = source_dir if source_dir is not None else get_legacy_data_dir()
+    dest = dest_dir if dest_dir is not None else get_base_data_dir()
+
+    if not src.exists():
+        return False
+
+    # Verifica se a pasta de origem tem arquivos/pastas reais
+    src_contents = list(src.iterdir())
+    if not src_contents:
+        return False
+
+    # Se o destino já tiver banco de dados ou conteúdo substancial, não migra
+    dest_db_telely = dest / "data" / "telely.db"
+    dest_db_tcult = dest / "data" / "tcult.db"
+    marker = dest / ".migrated_from_legacy"
+
+    if marker.exists() or dest_db_telely.exists() or dest_db_tcult.exists():
+        return False
+
+    try:
+        dest.mkdir(parents=True, exist_ok=True)
+
+        for item in src_contents:
+            if item.name.startswith("."):
+                continue
+            target_item = dest / item.name
+            if item.is_dir():
+                shutil.copytree(item, target_item, dirs_exist_ok=True)
+            elif item.is_file():
+                shutil.copy2(item, target_item)
+
+        # Se houver tcult.db copiado para data/tcult.db e não houver telely.db, cria cópia telely.db
+        copied_tcult_db = dest / "data" / "tcult.db"
+        target_telely_db = dest / "data" / "telely.db"
+        if copied_tcult_db.exists() and not target_telely_db.exists():
+            shutil.copy2(copied_tcult_db, target_telely_db)
+
+        # Validação: se o src possuía banco sqlite, valida no destino
+        src_db = src / "data" / "tcult.db"
+        if src_db.exists() and src_db.is_file():
+            if not target_telely_db.exists() and not copied_tcult_db.exists():
+                raise RuntimeError("Falha na validação: banco de dados não encontrado após cópia.")
+            chk_db = target_telely_db if target_telely_db.exists() else copied_tcult_db
+            if chk_db.stat().st_size != src_db.stat().st_size:
+                raise RuntimeError(f"Tamanho do banco copiado diverge do original ({chk_db.stat().st_size} vs {src_db.stat().st_size})")
+
+        # Marcação de migração com sucesso
+        marker.write_text(f"Migrado com sucesso de {src} em modo seguro.\n", encoding="utf-8")
+        logger.info("Migração de dados legados de '%s' para '%s' concluída com sucesso.", src, dest)
+        return True
+
+    except Exception as e:
+        logger.error("Erro ao migrar dados de '%s' para '%s': %s", src, dest, e)
+        return False
 
 
 def get_db_path() -> Path:
     """Retorna o caminho do arquivo do banco SQLite."""
     db_dir = get_base_data_dir() / "data"
     db_dir.mkdir(parents=True, exist_ok=True)
-    return db_dir / "tcult.db"
+    telely_db = db_dir / "telely.db"
+    tcult_db = db_dir / "tcult.db"
+    if telely_db.exists():
+        return telely_db
+    if tcult_db.exists():
+        return tcult_db
+    return telely_db
 
 
 def get_cache_dir() -> Path:

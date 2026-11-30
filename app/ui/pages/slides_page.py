@@ -5,7 +5,7 @@ import logging
 from pathlib import Path
 from typing import List, Optional
 
-from PySide6.QtCore import Qt, QSize
+from PySide6.QtCore import Qt, QSize, QEvent
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QWidget,
@@ -102,7 +102,15 @@ class SlidesPage(QWidget):
         self.list_pres.setContextMenuPolicy(Qt.CustomContextMenu)
         self.list_pres.customContextMenuRequested.connect(self._show_pres_context_menu)
         self.list_pres.itemClicked.connect(self._on_pres_selected)
+        self.list_pres.installEventFilter(self)
         left_layout.addWidget(self.list_pres, stretch=1)
+
+        # Botão Remover Apresentação (Vermelho/Perigo)
+        self.btn_delete_pres = QPushButton("Remover Apresentação")
+        self.btn_delete_pres.setProperty("class", "btn-danger")
+        self.btn_delete_pres.setToolTip("Exclui a apresentação selecionada da biblioteca (Delete)")
+        self.btn_delete_pres.clicked.connect(self._on_delete_presentation_clicked)
+        left_layout.addWidget(self.btn_delete_pres)
 
         splitter.addWidget(left_panel)
 
@@ -153,7 +161,18 @@ class SlidesPage(QWidget):
         self.projection_service.slide_changed.connect(self._on_service_slide_changed)
         self.projection_service.state_changed.connect(self._on_service_state_changed)
 
-    def refresh_presentations(self, select_id: Optional[int] = None) -> None:
+    def eventFilter(self, obj, event):
+        if obj == self.list_pres and event.type() == QEvent.KeyPress:
+            if event.key() == Qt.Key_Delete:
+                self._on_delete_presentation_clicked()
+                return True
+        return super().eventFilter(obj, event)
+
+    def refresh_presentations(
+        self,
+        select_id: Optional[int] = None,
+        prefer_row: Optional[int] = None,
+    ) -> None:
         """Recarrega a lista de apresentações com base no filtro de busca."""
         search = self.txt_search.text()
         presentations = self.pres_service.list_presentations(search)
@@ -173,9 +192,29 @@ class SlidesPage(QWidget):
         if target_row >= 0:
             self.list_pres.setCurrentRow(target_row)
             self._load_presentation_to_view(presentations[target_row])
+        elif prefer_row is not None:
+            if self.list_pres.count() > 0:
+                row = max(0, min(prefer_row, self.list_pres.count() - 1))
+                self.list_pres.setCurrentRow(row)
+                self._load_presentation_to_view(presentations[row])
+            else:
+                self._clear_open_presentation()
         elif self.list_pres.count() > 0 and self.list_pres.currentRow() == -1:
             self.list_pres.setCurrentRow(0)
             self._load_presentation_to_view(presentations[0])
+        elif self.list_pres.count() == 0:
+            self._clear_open_presentation()
+
+    def _clear_open_presentation(self) -> None:
+        """Limpa a interface quando nenhuma apresentação estiver carregada."""
+        self.projection_service.unload_presentation()
+        self.thumbnail_grid.set_slides([], -1)
+        self.control_bar.update_slide_state(-1, 0)
+        if hasattr(self, "live_preview"):
+            self.live_preview.canvas_live.set_live_state(self.projection_service.get_state(), None)
+            self.live_preview.canvas_next.clear_next("Nenhum próximo item")
+            self.live_preview.lbl_live_info.setText("Nenhum slide / Fundo preto")
+            self.live_preview.lbl_next_info.setText("—")
 
     def _on_search_changed(self, text: str) -> None:
         self.refresh_presentations()
@@ -277,7 +316,7 @@ class SlidesPage(QWidget):
         QMessageBox.critical(self, "Erro ao Importar PDF", error_message)
         self._process_next_in_queue()
 
-    # ---------------- MENU DE CONTEXTO DA APRESENTAÇÃO ----------------
+    # ---------------- MENU DE CONTEXTO E EXCLUSÃO DA APRESENTAÇÃO ----------------
     def _show_pres_context_menu(self, pos) -> None:
         item = self.list_pres.itemAt(pos)
         if not item:
@@ -286,7 +325,7 @@ class SlidesPage(QWidget):
         pres: Presentation = item.data(Qt.UserRole)
         menu = QMenu(self)
         action_rename = menu.addAction("✏️ Renomear")
-        action_delete = menu.addAction("🗑️ Excluir Apresentação")
+        action_delete = menu.addAction("🗑️ Remover Apresentação")
 
         selected = menu.exec(self.list_pres.mapToGlobal(pos))
         if selected == action_rename:
@@ -300,13 +339,58 @@ class SlidesPage(QWidget):
                 self.pres_service.rename_presentation(pres.id, new_name.strip())
                 self.refresh_presentations(select_id=pres.id)
         elif selected == action_delete:
-            reply = QMessageBox.question(
+            self._on_delete_presentation_clicked()
+
+    def _on_delete_presentation_clicked(self) -> None:
+        """Remove a apresentação selecionada da biblioteca e do disco."""
+        item = self.list_pres.currentItem()
+        if not item:
+            return
+
+        pres: Presentation = item.data(Qt.UserRole)
+        if not pres:
+            return
+
+        is_current = (
+            self.projection_service.current_presentation is not None
+            and self.projection_service.current_presentation.id == pres.id
+        )
+
+        # 1. Se estiver sendo projetada ao vivo no telão, avisa/pergunta se para a projeção
+        if is_current and self.projection_service.is_live:
+            reply_proj = QMessageBox.question(
                 self,
-                "Excluir Apresentação",
-                f"Deseja realmente excluir '{pres.nome}' e todos os seus slides?",
+                "Apresentação em Projeção",
+                f"A apresentação '{pres.nome}' está em exibição no telão agora.\n\n"
+                "Deseja parar a projeção e remover a apresentação?",
                 QMessageBox.Yes | QMessageBox.No,
                 QMessageBox.No,
             )
-            if reply == QMessageBox.Yes:
-                self.pres_service.delete_presentation(pres.id)
-                self.refresh_presentations()
+            if reply_proj != QMessageBox.Yes:
+                return
+            self.projection_service.set_live(False, source="none")
+
+        # 2. Confirmação do usuário deixando claro que o PDF original não é apagado
+        reply = QMessageBox.question(
+            self,
+            "Remover Apresentação",
+            f"Deseja realmente remover '{pres.nome}' e todos os seus slides?\n\n"
+            "Todos os slides e imagens em cache no TeleLy serão excluídos.\n"
+            "O arquivo PDF original no seu computador NÃO será apagado.",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
+        )
+        if reply != QMessageBox.Yes:
+            return
+
+        current_row = self.list_pres.currentRow()
+
+        # 3. Exclui no serviço (banco de dados e cache em disco)
+        self.pres_service.delete_presentation(pres.id)
+
+        # 4. Se era a apresentação aberta, limpa estado na tela
+        if is_current:
+            self._clear_open_presentation()
+
+        # 5. Atualiza biblioteca e seleciona apresentação vizinha se houver
+        self.refresh_presentations(prefer_row=current_row)

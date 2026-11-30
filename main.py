@@ -1,4 +1,4 @@
-"""Ponto de entrada principal do T-Cult."""
+"""Ponto de entrada principal do TeleLy."""
 from __future__ import annotations
 
 import sys
@@ -9,7 +9,7 @@ from PySide6.QtGui import QIcon
 
 from app.core.logger import setup_logger
 from app.core.constants import APP_TITLE
-from app.core.paths import get_icon_path
+from app.core.paths import get_icon_path, migrate_legacy_data_if_needed
 from app.db.connection import get_connection
 from app.db.migrations import run_migrations
 from app.db.repositories.presentation_repo import PresentationRepository
@@ -28,6 +28,12 @@ from app.ui.main_window import MainWindow
 
 def main() -> int:
     """Inicializa banco, serviços, interface gráfica e executa a aplicação."""
+    # 0. Migração segura de dados da pasta legada (%APPDATA%/T-Cult -> %APPDATA%/TeleLy)
+    try:
+        migrate_legacy_data_if_needed()
+    except Exception as e:
+        print(f"Aviso durante verificação de migração: {e}")
+
     # 1. Configura logging
     logger = setup_logger(logging.INFO)
     logger.info("Iniciando %s...", APP_TITLE)
@@ -49,11 +55,11 @@ def main() -> int:
     except Exception as e:
         logger.warning("Aviso na sincronização de Bíblias embutidas: %s", e)
 
-    # 3. Configura atributos Qt para telas HiDPI e AppUserModelID no Windows
+    # 4. Configura atributos Qt para telas HiDPI e AppUserModelID no Windows
     if sys.platform == "win32":
         try:
             import ctypes
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("tcult.projection.system.1.0")
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("TeleLy.App")
         except Exception:
             pass
 
@@ -62,8 +68,8 @@ def main() -> int:
     )
 
     app = QApplication(sys.argv)
-    app.setApplicationName("T-Cult")
-    app.setOrganizationName("TCult")
+    app.setApplicationName("TeleLy")
+    app.setOrganizationName("TeleLy")
 
     ico_path = get_icon_path("logo.ico")
     if ico_path and ico_path.exists():

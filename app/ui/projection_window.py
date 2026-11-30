@@ -41,7 +41,7 @@ class ProjectionWindow(QWidget):
         self.projection_service = projection_service
         self.settings_repo = settings_repo
 
-        self.setWindowTitle("T-Cult - Projeção (Telão)")
+        self.setWindowTitle("TeleLy - Projeção (Telão)")
         self.setMouseTracking(True)
 
         ico_path = get_icon_path("logo.ico")
@@ -100,7 +100,7 @@ class ProjectionWindow(QWidget):
             # Apenas 1 monitor: Modo de Teste em janela flutuante
             logger.info("Apenas 1 tela detectada. Abrindo projeção em Modo de Teste (Janela).")
             self.setWindowFlags(Qt.Window)
-            self.setWindowTitle("T-Cult - Projeção [Modo de Teste]")
+            self.setWindowTitle("TeleLy - Projeção [Modo de Teste]")
             self.resize(1024, 576)  # Resolução 16:9 compacta de teste
             self.showNormal()
 
@@ -151,7 +151,7 @@ class ProjectionMirrorWindow(QWidget):
     ):
         super().__init__(parent)
         self.projection_service = projection_service
-        self.setWindowTitle("T-Cult - Janela de Teste / Espelho (16:9)")
+        self.setWindowTitle("TeleLy - Janela de Teste / Espelho (16:9)")
         self.resize(960, 540)  # Proporção padrão 16:9
         self.setMinimumSize(480, 270)
 

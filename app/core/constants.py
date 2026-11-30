@@ -1,11 +1,11 @@
-"""Constantes do sistema T-Cult."""
+"""Constantes do sistema TeleLy."""
 from __future__ import annotations
 
-APP_TITLE = "T-Cult - Projeção para Cultos e Eventos"
+APP_TITLE = "TeleLy - Projeção para Cultos e Eventos"
 APP_VERSION = "0.1.0"
 APP_AUTHOR = "Miquéias Teles"
 APP_YEAR = "2026"
-APP_CREDITS = f"Sistema desenvolvido por {APP_AUTHOR}, {APP_YEAR}.\nTodos os direitos reservados.\nT-Cult v{APP_VERSION}"
+APP_CREDITS = f"Sistema desenvolvido por {APP_AUTHOR}, {APP_YEAR}.\nTodos os direitos reservados.\nTeleLy v{APP_VERSION}"
 
 # Resolução de renderização recomendada para projeção Full HD
 DEFAULT_PROJECTION_WIDTH = 1920
