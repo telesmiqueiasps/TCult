@@ -1,6 +1,6 @@
 """Testes automatizados para formatação da projeção bíblica (TeleLy):
 1. Remoção de aspas artificiais em torno do texto bíblico (mantendo aspas internas legítimas).
-2. Número do versículo no início de cada linha, com destaque em negrito e cor azul.
+2. Número do versículo no início de cada linha, com destaque em negrito e mesma cor do texto.
 3. Projeção de múltiplos versículos em intervalo (ex.: João 3:16-18).
 4. Sigla da versão bíblica única na referência (sem duplicação como 'Gênesis 1:21 (ARA) (ARA)').
 """
@@ -157,3 +157,82 @@ def test_bible_page_quick_verse_range_and_footer(qapp, bible_env):
     assert "João 3:16-18 (ARA)" in footer_text
     assert "(ARA) (ARA)" not in footer_text
     assert "(Esc para sair)" in footer_text
+
+
+def test_alternating_reading_odd_even_versions_and_roles(qapp, bible_env):
+    """Testa modo Leitura Alternada (ímpares=Dirigente, pares=Congregação), inversão e projeção."""
+    bible_service: BibleService = bible_env["bible_service"]
+    proj_service: ProjectionService = bible_env["proj_service"]
+    settings_repo = SettingsRepository()
+
+    versions = bible_service.list_versions()
+    assert len(versions) >= 2, "Semente oficial deve conter ao menos 2 versões bíblicas"
+
+    page = BiblePage(bible_service, proj_service, settings_repo)
+
+    # Modo normal por padrão
+    assert page.btn_alternating.isChecked() is False
+    assert page.combo_version.isHidden() is False
+    assert page.lbl_version.isHidden() is False
+    assert page.alternating_bar.isHidden() is True
+
+    # Ativa Leitura Alternada -> oculta combo único e mostra faixa de pares/ímpares
+    page.btn_alternating.setChecked(True)
+    assert page.combo_version.isHidden() is True
+    assert page.lbl_version.isHidden() is True
+    assert page.alternating_bar.isHidden() is False
+
+    # Configura explicitamente versão 0 para ímpares e versão 1 para pares
+    page.combo_odd_version.setCurrentIndex(0)
+    page.combo_even_version.setCurrentIndex(1)
+    odd_sigla = page.combo_odd_version.currentData().sigla
+    even_sigla = page.combo_even_version.currentData().sigla
+    assert odd_sigla != even_sigla
+
+    # Seleciona João 3
+    page._select_book_in_ui(bible_env["b_jo"])
+    page._select_chapter(3)
+
+    # Lista de versículos exibe rótulo e sigla corretos para ímpar (v.1) e par (v.2)
+    assert f"[Dirigente · {odd_sigla}]" in page.list_verses.item(0).text()
+    assert f"[Congregação · {even_sigla}]" in page.list_verses.item(1).text()
+
+    # Projeta versículo 1 (ímpar -> Dirigente)
+    page._on_project_verse()
+    assert proj_service.overlay is not None
+    assert proj_service.overlay.titulo == f"João 3:1 ({odd_sigla})"
+    assert proj_service.overlay.subtitulo_topo == "Dirigente"
+
+    # Navega para o versículo 2 (par -> Congregação)
+    assert page.navigate_verse(+1) is True
+    assert proj_service.overlay.titulo == f"João 3:2 ({even_sigla})"
+    assert proj_service.overlay.subtitulo_topo == "Congregação"
+
+    # Projeção de intervalo (1-2) combina as duas siglas no título e no rótulo
+    page.txt_quick_verse.setText("1-2")
+    page._on_quick_verse_confirmed()
+    assert proj_service.overlay.titulo == f"João 3:1-2 ({odd_sigla} / {even_sigla})"
+    assert proj_service.overlay.subtitulo_topo == "Dirigente / Congregação"
+
+    # Renderização com subtitulo_topo não lança exceção
+    pixmap = QPixmap(1280, 720)
+    painter = QPainter(pixmap)
+    try:
+        render_overlay_box(painter, 1280, 720, proj_service.overlay, font_size=64)
+    finally:
+        painter.end()
+
+    # Botão Inverter troca ímpares <-> pares
+    page.btn_swap_alternating.click()
+    assert page.combo_odd_version.currentData().sigla == even_sigla
+    assert page.combo_even_version.currentData().sigla == odd_sigla
+    assert f"[Dirigente · {even_sigla}]" in page.list_verses.item(0).text()
+    assert f"[Congregação · {odd_sigla}]" in page.list_verses.item(1).text()
+
+    # Desativa Leitura Alternada -> restaura combo único e projeta sem rótulo de topo
+    page.btn_alternating.setChecked(False)
+    assert page.combo_version.isHidden() is False
+    assert page.lbl_version.isHidden() is False
+    assert page.alternating_bar.isHidden() is True
+    page._on_project_verse()
+    assert proj_service.overlay.subtitulo_topo is None

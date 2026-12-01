@@ -104,9 +104,26 @@ class PresentationRepository:
                     ordem=r["ordem"],
                     imagem_path=r["imagem_path"],
                     titulo_opcional=r["titulo_opcional"],
+                    apresentado=bool(r["apresentado"]) if "apresentado" in r.keys() else False,
                 )
                 for r in rows
             ]
+
+    def set_slide_presented(self, slide_id: int, presented: bool) -> None:
+        """Marca ou desmarca um slide como já apresentado/exibido."""
+        with get_connection() as conn:
+            conn.execute(
+                "UPDATE slides SET apresentado = ? WHERE id = ?;",
+                (1 if presented else 0, slide_id),
+            )
+
+    def clear_presentation_presented(self, pres_id: int) -> None:
+        """Limpa todas as marcações de slide apresentado de uma apresentação."""
+        with get_connection() as conn:
+            conn.execute(
+                "UPDATE slides SET apresentado = 0 WHERE apresentacao_id = ?;",
+                (pres_id,),
+            )
 
     def reorder_slides(self, pres_id: int, slide_ids_in_order: List[int]) -> None:
         """Atualiza a ordem de uma lista de slides para uma apresentação."""

@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import os
 import shutil
+import sys
 import uuid
 from pathlib import Path
 from typing import Optional
 
 from PySide6.QtCore import Qt, QSize
-from PySide6.QtGui import QColor, QPainter, QPixmap
+from PySide6.QtGui import QColor, QIcon, QImageReader, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QDialog,
     QWidget,
@@ -29,7 +30,7 @@ from PySide6.QtWidgets import (
     QGroupBox,
 )
 
-from app.core.paths import get_backgrounds_dir
+from app.core.paths import get_backgrounds_dir, list_builtin_template_files
 from app.db.repositories.background_repo import BackgroundRepository
 from app.db.repositories.settings_repo import SettingsRepository
 from app.models.background import BackgroundTemplate, OverlayBackgroundConfig
@@ -186,9 +187,10 @@ class BackgroundDialog(QDialog):
         i_layout = QVBoxLayout(self.grp_image_opts)
 
         self.list_templates = QListWidget()
-        self.list_templates.setIconSize(QSize(48, 36))
-        self.list_templates.setFixedHeight(110)
+        self.list_templates.setIconSize(QSize(64, 36))
+        self.list_templates.setMinimumHeight(130)
         self.list_templates.itemClicked.connect(self._on_template_selected)
+        self.list_templates.currentItemChanged.connect(self._on_current_template_changed)
         i_layout.addWidget(self.list_templates)
 
         btn_img_tools = QHBoxLayout()
@@ -360,19 +362,57 @@ class BackgroundDialog(QDialog):
         self.lbl_darken.setText(f"Escurecer: {val}%")
         self.preview_widget.update_config(self.config)
 
+    @staticmethod
+    def _build_template_icon(image_path: str) -> QIcon:
+        """Carrega miniatura 16:9 rápida usando QImageReader escalado."""
+        reader = QImageReader(image_path)
+        reader.setAutoTransform(True)
+        orig_size = reader.size()
+        target = QSize(64, 36)
+        if orig_size.isValid() and orig_size.width() > 0 and orig_size.height() > 0:
+            reader.setScaledSize(orig_size.scaled(target, Qt.KeepAspectRatio))
+        img = reader.read()
+        if not img.isNull():
+            return QIcon(QPixmap.fromImage(img))
+        return QIcon()
+
+    def _build_builtin_templates(self) -> list[BackgroundTemplate]:
+        """Monta a lista de templates embutidos de resources/templates (id=None)."""
+        builtin: list[BackgroundTemplate] = []
+        for path in list_builtin_template_files():
+            stem = path.stem
+            nome = f"Template {stem}" if stem.isdigit() else stem.replace("_", " ").title()
+            builtin.append(BackgroundTemplate(id=None, nome=nome, imagem_path=str(path)))
+        return builtin
+
     def _load_templates(self) -> None:
         self.list_templates.clear()
-        templates = self.bg_repo.list_all()
+        builtin_templates = self._build_builtin_templates()
+        user_templates = self.bg_repo.list_all()
+        templates = builtin_templates + user_templates
+
         selected_row = -1
+        current_path = self.config.image_path or ""
+        current_name = Path(current_path).name if current_path else ""
+
         for i, t in enumerate(templates):
-            item = QListWidgetItem(t.nome)
+            label = f"{t.nome} (Padrão)" if t.id is None else t.nome
+            item = QListWidgetItem(label)
             item.setData(Qt.UserRole, t)
             if t.imagem_path and Path(t.imagem_path).exists():
-                pix = QPixmap(t.imagem_path)
-                if not pix.isNull():
-                    item.setIcon(pix.scaled(48, 36, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+                icon = self._build_template_icon(t.imagem_path)
+                if not icon.isNull():
+                    item.setIcon(icon)
             self.list_templates.addItem(item)
-            if self.config.image_path == t.imagem_path:
+
+            if current_path and t.imagem_path == current_path:
+                selected_row = i
+            elif (
+                selected_row < 0
+                and t.id is None
+                and current_name
+                and current_name == f"builtin_{Path(t.imagem_path).name}"
+            ):
                 selected_row = i
 
         if selected_row >= 0:
@@ -381,8 +421,24 @@ class BackgroundDialog(QDialog):
             self.list_templates.setCurrentRow(0)
             self._on_template_selected(self.list_templates.item(0))
 
+        self._update_delete_button_state()
+
+    def _update_delete_button_state(self) -> None:
+        item = self.list_templates.currentItem()
+        t: Optional[BackgroundTemplate] = item.data(Qt.UserRole) if item else None
+        is_user_template = bool(t and t.id is not None)
+        self.btn_del_img.setEnabled(is_user_template)
+        if not is_user_template and t is not None:
+            self.btn_del_img.setToolTip("Templates padrão do TeleLy não podem ser excluídos.")
+        else:
+            self.btn_del_img.setToolTip("Excluir imagem selecionada da biblioteca")
+
+    def _on_current_template_changed(self, current: Optional[QListWidgetItem], _previous) -> None:
+        self._update_delete_button_state()
+
     def _on_template_selected(self, item: QListWidgetItem) -> None:
         t: BackgroundTemplate = item.data(Qt.UserRole)
+        self._update_delete_button_state()
         if t and t.imagem_path:
             self.config.image_path = t.imagem_path
             self.preview_widget.update_config(self.config)
@@ -434,6 +490,24 @@ class BackgroundDialog(QDialog):
             self.preview_widget.update_config(self.config)
 
     def _on_save_and_apply(self) -> None:
+        # No executável empacotado (PyInstaller onefile), _MEIPASS é temporário entre execuções:
+        # copia o template padrão escolhido para a pasta persistente de fundos antes de salvar.
+        if (
+            self.config.mode == "image"
+            and self.config.image_path
+            and hasattr(sys, "_MEIPASS")
+            and str(Path(self.config.image_path)).startswith(str(Path(sys._MEIPASS)))
+        ):
+            src = Path(self.config.image_path)
+            if src.is_file():
+                dest = get_backgrounds_dir() / f"builtin_{src.name}"
+                try:
+                    if not dest.exists():
+                        shutil.copy2(src, dest)
+                    self.config.image_path = str(dest)
+                except Exception:
+                    pass
+
         if self.target_type == "bible":
             self.settings_repo.set_bible_background(self.config)
         else:

@@ -26,6 +26,8 @@ from PySide6.QtWidgets import (
     QFrame,
     QComboBox,
     QMenu,
+    QCheckBox,
+    QFileDialog,
 )
 
 from app.core.constants import (
@@ -39,8 +41,16 @@ from app.db.repositories.settings_repo import SettingsRepository
 from app.models.projection import OverlayContent, OverlayType
 from app.models.song import Song, SongStanza, SongCard, Repertoire, RepertoireItem
 from app.services.song_service import SongService
+from app.services.song_txt_parser import import_parsed_songs, parse_song_txt_file
 from app.services.projection_service import ProjectionService
 from app.ui.widgets.background_dialog import BackgroundDialog
+from app.ui.widgets.new_song_choice_dialog import NewSongChoiceDialog
+from app.ui.widgets.txt_import_dialogs import (
+    DuplicateSongDialog,
+    TxtImportInstructionsDialog,
+    TxtImportPreviewDialog,
+)
+from app.ui.widgets.web_song_search_dialog import WebSongSearchDialog
 
 logger = logging.getLogger("tcult.songs_page")
 
@@ -77,11 +87,19 @@ class RepertoireListWidget(QListWidget):
 class SongDialog(QDialog):
     """Diálogo para cadastro e edição de música com divisão por linha em branco e tipos de estrofe."""
 
-    def __init__(self, parent: Optional[QWidget] = None, song: Optional[Song] = None):
+    def __init__(
+        self,
+        parent: Optional[QWidget] = None,
+        song: Optional[Song] = None,
+        prefill_title: str = "",
+        prefill_author: str = "",
+        prefill_lyrics: str = "",
+        show_add_to_repertoire: bool = False,
+    ):
         super().__init__(parent)
         self.song = song
         self.setWindowTitle("Editar Música / Hino" if song else "Cadastrar Nova Música / Hino")
-        self.resize(550, 520)
+        self.resize(550, 540)
 
         layout = QVBoxLayout(self)
 
@@ -116,6 +134,10 @@ class SongDialog(QDialog):
         )
         layout.addWidget(self.txt_lyrics, stretch=1)
 
+        self.chk_add_to_repertoire = QCheckBox("Adicionar também ao repertório do dia")
+        self.chk_add_to_repertoire.setVisible(show_add_to_repertoire)
+        layout.addWidget(self.chk_add_to_repertoire)
+
         btn_row = QHBoxLayout()
         btn_cancel = QPushButton("Cancelar")
         btn_cancel.clicked.connect(self.reject)
@@ -130,6 +152,16 @@ class SongDialog(QDialog):
 
         if song:
             self._populate(song)
+        else:
+            if prefill_title:
+                self.txt_title.setText(prefill_title)
+            if prefill_author:
+                self.txt_author.setText(prefill_author)
+            if prefill_lyrics:
+                self.txt_lyrics.setPlainText(prefill_lyrics)
+
+    def should_add_to_repertoire(self) -> bool:
+        return self.chk_add_to_repertoire.isVisible() and self.chk_add_to_repertoire.isChecked()
 
     def _populate(self, song: Song) -> None:
         self.txt_title.setText(song.titulo or "")
@@ -304,7 +336,7 @@ class SongsPage(QWidget):
 
         top_bar.addSpacing(10)
 
-        self.btn_new_song = QPushButton("Nova Música")
+        self.btn_new_song = QPushButton("+ Nova Música")
         self.btn_new_song.setProperty("class", "btn-primary")
         self.btn_new_song.clicked.connect(self._on_new_song_clicked)
         top_bar.addWidget(self.btn_new_song)
@@ -387,7 +419,7 @@ class SongsPage(QWidget):
         cat_buttons = QHBoxLayout()
         cat_buttons.setSpacing(6)
 
-        self.btn_add_to_day = QPushButton("Adicionar ao Dia")
+        self.btn_add_to_day = QPushButton("+ Adicionar ao Dia")
         self.btn_add_to_day.setProperty("class", "btn-success")
         self.btn_add_to_day.clicked.connect(self._on_add_to_day_clicked)
         cat_buttons.addWidget(self.btn_add_to_day, stretch=2)
@@ -920,11 +952,116 @@ class SongsPage(QWidget):
         return True
 
     def _on_new_song_clicked(self) -> None:
-        dialog = SongDialog(self)
+        choice_dlg = NewSongChoiceDialog(self)
+        if choice_dlg.exec() != QDialog.Accepted or not choice_dlg.selected_choice:
+            return
+
+        if choice_dlg.selected_choice == NewSongChoiceDialog.CHOICE_MANUAL:
+            self._open_manual_song_dialog()
+        elif choice_dlg.selected_choice == NewSongChoiceDialog.CHOICE_WEB:
+            self._open_web_song_search()
+        elif choice_dlg.selected_choice == NewSongChoiceDialog.CHOICE_TXT:
+            self._open_txt_import_flow()
+
+    def _open_manual_song_dialog(
+        self,
+        prefill_title: str = "",
+        prefill_author: str = "",
+        prefill_lyrics: str = "",
+        show_add_to_repertoire: bool = False,
+    ) -> Optional[int]:
+        dialog = SongDialog(
+            self,
+            prefill_title=prefill_title,
+            prefill_author=prefill_author,
+            prefill_lyrics=prefill_lyrics,
+            show_add_to_repertoire=show_add_to_repertoire,
+        )
         if dialog.exec() == QDialog.Accepted:
             title, author, tone, stanzas_typed = dialog.get_data()
             new_id = self.song_service.create_song(title, author, tone, stanzas_typed)
+            if dialog.should_add_to_repertoire() and self._current_repertoire:
+                self.song_service.add_song_to_repertoire(self._current_repertoire.id, new_id)
+                self.load_repertoire_for_date(self._selected_date)
             self.refresh_catalog(select_id=new_id)
+            return new_id
+        return None
+
+    def _open_web_song_search(self) -> None:
+        web_dlg = WebSongSearchDialog(self)
+        if web_dlg.exec() == QDialog.Accepted and web_dlg.captured_lyrics:
+            self._open_manual_song_dialog(
+                prefill_title=web_dlg.captured_title,
+                prefill_author="",
+                prefill_lyrics=web_dlg.captured_lyrics,
+                show_add_to_repertoire=True,
+            )
+
+    def _open_txt_import_flow(self) -> None:
+        from pathlib import Path
+
+        # Passo 1: Instruções
+        instr_dlg = TxtImportInstructionsDialog(self)
+        if instr_dlg.exec() != QDialog.Accepted:
+            return
+
+        # Passo 2: Selecionar arquivos múltiplos ou pasta inteira
+        msg = QMessageBox(self)
+        msg.setWindowTitle("Selecionar Origem (.txt)")
+        msg.setText("Como deseja selecionar os arquivos .txt?")
+        btn_files = msg.addButton("Selecionar arquivos .txt...", QMessageBox.AcceptRole)
+        btn_folder = msg.addButton("Selecionar pasta inteira...", QMessageBox.ActionRole)
+        btn_cancel = msg.addButton("Cancelar", QMessageBox.RejectRole)
+        msg.setDefaultButton(btn_files)
+        msg.exec()
+
+        clicked = msg.clickedButton()
+        if clicked == btn_cancel or clicked is None:
+            return
+
+        file_paths: List[str] = []
+        if clicked == btn_files:
+            files, _ = QFileDialog.getOpenFileNames(
+                self,
+                "Selecionar Arquivos de Música (.txt)",
+                "",
+                "Arquivos de Texto (*.txt)",
+            )
+            file_paths = list(files)
+        elif clicked == btn_folder:
+            folder = QFileDialog.getExistingDirectory(self, "Selecionar Pasta com Arquivos .txt")
+            if folder:
+                file_paths = sorted(str(p) for p in Path(folder).glob("*.txt") if p.is_file())
+
+        if not file_paths:
+            return
+
+        # Passo 3: Análise e pré-visualização
+        parsed_items = [parse_song_txt_file(p) for p in file_paths]
+        preview_dlg = TxtImportPreviewDialog(parsed_items, parent=self)
+        if preview_dlg.exec() != QDialog.Accepted:
+            return
+
+        # Passo 4: Importação com tratamento de duplicatas e resumo
+        def resolve_duplicate(incoming, existing):
+            dup_dlg = DuplicateSongDialog(incoming, existing, parent=self)
+            dup_dlg.exec()
+            return dup_dlg.get_result()
+
+        summary = import_parsed_songs(self.song_service, parsed_items, duplicate_resolver=resolve_duplicate)
+        created_ids = summary["created_ids"]
+        self.refresh_catalog(select_id=created_ids[-1] if created_ids else None)
+
+        res_text = (
+            f"Importação concluída!\n\n"
+            f"• Importadas (novas): {summary['imported']}\n"
+            f"• Substituídas: {summary['replaced']}\n"
+            f"• Puladas: {summary['skipped']}\n"
+            f"• Com erro: {summary['errors']}"
+        )
+        if summary["error_details"]:
+            res_text += "\n\nDetalhes dos erros:\n" + "\n".join(summary["error_details"][:5])
+        QMessageBox.information(self, "Resultado da Importação", res_text)
 
     # ---------------- CONTROLE DE FONTES (REQUISITO 4) ----------------
     def _on_font_minus(self) -> None:

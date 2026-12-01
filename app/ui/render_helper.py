@@ -12,6 +12,8 @@ from PySide6.QtGui import (
     QColor,
     QFont,
     QFontMetrics,
+    QImage,
+    QImageReader,
     QPixmap,
     QPainterPath,
     QTextDocument,
@@ -35,6 +37,104 @@ def _get_settings() -> SettingsRepository:
     return _settings_repo
 
 
+def compute_media_rects(
+    src_w: int,
+    src_h: int,
+    dst_w: int,
+    dst_h: int,
+    fit_mode: str = "fit",
+) -> tuple[QRect, QRect]:
+    """Calcula (source_rect, target_rect) para renderizar imagem ou vídeo em tela cheia.
+
+    - fit_mode == 'fit' (Ajustar): exibe mídia inteira centralizada mantendo proporção (faixas pretas se necessário).
+    - fit_mode == 'fill' (Preencher): cobre 100% da tela cortando bordas excedentes de forma centralizada.
+    """
+    if src_w <= 0 or src_h <= 0 or dst_w <= 0 or dst_h <= 0:
+        return QRect(), QRect()
+
+    src_ratio = src_w / src_h
+    dst_ratio = dst_w / dst_h
+
+    if fit_mode == "fill":
+        target_rect = QRect(0, 0, dst_w, dst_h)
+        if src_ratio > dst_ratio:
+            crop_w = max(1, min(src_w, int(round(src_h * dst_ratio))))
+            crop_x = (src_w - crop_w) // 2
+            source_rect = QRect(crop_x, 0, crop_w, src_h)
+        else:
+            crop_h = max(1, min(src_h, int(round(src_w / dst_ratio))))
+            crop_y = (src_h - crop_h) // 2
+            source_rect = QRect(0, crop_y, src_w, crop_h)
+        return source_rect, target_rect
+
+    # Padrão: 'fit' (Ajustar / Contain)
+    source_rect = QRect(0, 0, src_w, src_h)
+    if src_ratio > dst_ratio:
+        draw_w = dst_w
+        draw_h = max(1, min(dst_h, int(round(dst_w / src_ratio))))
+        draw_x = 0
+        draw_y = (dst_h - draw_h) // 2
+    else:
+        draw_h = dst_h
+        draw_w = max(1, min(dst_w, int(round(dst_h * src_ratio))))
+        draw_x = (dst_w - draw_w) // 2
+        draw_y = 0
+    return source_rect, QRect(draw_x, draw_y, draw_w, draw_h)
+
+
+def load_scaled_qimage(image_path: str | Path, max_w: int, max_h: int) -> QImage:
+    """Lê uma imagem com QImageReader respeitando EXIF e já escalada ao tamanho alvo para economizar memória."""
+    reader = QImageReader(str(image_path))
+    reader.setAutoTransform(True)
+    orig_size = reader.size()
+    if orig_size.isValid() and orig_size.width() > 0 and orig_size.height() > 0 and max_w > 0 and max_h > 0:
+        if orig_size.width() > max_w or orig_size.height() > max_h:
+            scaled = orig_size.scaled(max_w, max_h, Qt.KeepAspectRatio)
+            reader.setScaledSize(scaled)
+    return reader.read()
+
+
+def render_media_overlay(
+    painter: QPainter,
+    w: int,
+    h: int,
+    overlay: OverlayContent,
+    video_frame: Optional[object] = None,
+) -> None:
+    """Renderiza overlay de imagem ou vídeo em tela cheia (100% da janela, fundo preto nas faixas)."""
+    painter.fillRect(0, 0, w, h, QColor(0, 0, 0))
+
+    media_img: Optional[QImage] = None
+    media_pix: Optional[QPixmap] = None
+
+    if overlay.tipo == OverlayType.VIDEO:
+        frame = video_frame if video_frame is not None else overlay.media_pixmap
+        if isinstance(frame, QImage) and not frame.isNull():
+            media_img = frame
+        elif isinstance(frame, QPixmap) and not frame.isNull():
+            media_pix = frame
+    else:
+        # OverlayType.IMAGE
+        if isinstance(overlay.media_pixmap, QPixmap) and not overlay.media_pixmap.isNull():
+            media_pix = overlay.media_pixmap
+        elif isinstance(overlay.media_pixmap, QImage) and not overlay.media_pixmap.isNull():
+            media_img = overlay.media_pixmap
+        elif overlay.media_path and Path(overlay.media_path).is_file():
+            img = load_scaled_qimage(overlay.media_path, w, h)
+            if not img.isNull():
+                media_img = img
+
+    fit_mode = overlay.fit_mode or "fit"
+    if media_pix is not None:
+        src_rect, dst_rect = compute_media_rects(media_pix.width(), media_pix.height(), w, h, fit_mode)
+        if not src_rect.isEmpty() and not dst_rect.isEmpty():
+            painter.drawPixmap(dst_rect, media_pix, src_rect)
+    elif media_img is not None:
+        src_rect, dst_rect = compute_media_rects(media_img.width(), media_img.height(), w, h, fit_mode)
+        if not src_rect.isEmpty() and not dst_rect.isEmpty():
+            painter.drawImage(dst_rect, media_img, src_rect)
+
+
 def render_projection_frame(
     painter: QPainter,
     w: int,
@@ -44,6 +144,7 @@ def render_projection_frame(
     is_preview: bool = False,
     font_size: Optional[int] = None,
     bg_config: Optional[OverlayBackgroundConfig] = None,
+    video_frame: Optional[object] = None,
 ) -> None:
     """Renderiza com fidelidade o quadro atual de projeção: Blackout/Whiteout -> Slide -> Overlay."""
     painter.setRenderHint(QPainter.Antialiasing)
@@ -94,7 +195,32 @@ def render_projection_frame(
             state.overlay,
             font_size=font_size,
             bg_config=bg_config,
+            video_frame=video_frame,
         )
+
+
+def build_bible_overlay_html(corpo: str, text_hex: str, para_spacing: int) -> str:
+    """Monta o HTML do corpo bíblico usando a cor de texto configurada (número em negrito, sem cor fixa)."""
+    paragraphs = []
+    for raw_line in corpo.split("\n"):
+        line = raw_line.strip()
+        if not line:
+            continue
+        m = re.match(r"^(\d+)\s+(.*)$", line, re.DOTALL)
+        if m:
+            num_str = m.group(1)
+            verse_txt = html.escape(m.group(2))
+            p_html = (
+                f'<p style="margin: 0; padding-bottom: {para_spacing}px;">'
+                f'<span style="color: {text_hex}; font-weight: bold;">{num_str}</span> '
+                f'<span style="color: {text_hex};">{verse_txt}</span>'
+                f'</p>'
+            )
+        else:
+            p_html = f'<p style="margin: 0; padding-bottom: {para_spacing}px; color: {text_hex};">{html.escape(line)}</p>'
+        paragraphs.append(p_html)
+
+    return f'<div style="text-align: center; line-height: 1.35;">{"".join(paragraphs)}</div>'
 
 
 def render_overlay_box(
@@ -104,8 +230,13 @@ def render_overlay_box(
     overlay: OverlayContent,
     font_size: Optional[int] = None,
     bg_config: Optional[OverlayBackgroundConfig] = None,
+    video_frame: Optional[object] = None,
 ) -> None:
     """Desenha o overlay em tela cheia (full-bleed, 100% da área), com fundo, safe area e fontes dinâmicas."""
+    if overlay.tipo in (OverlayType.IMAGE, OverlayType.VIDEO):
+        render_media_overlay(painter, w, h, overlay, video_frame=video_frame)
+        return
+
     settings = _get_settings()
 
     # Carrega configurações se não fornecidas
@@ -180,6 +311,9 @@ def render_overlay_box(
     safe_rect = QRect(margin_x, margin_y, w - 2 * margin_x, h - 2 * margin_y)
 
     effective_text_color = QColor(bg_config.get_effective_text_color())
+    if not effective_text_color.isValid():
+        effective_text_color = QColor("#ffffff")
+    effective_text_color.setAlpha(255)
     is_song_title_slide = is_song and (overlay.corpo.startswith("Autor:") or not overlay.corpo.strip())
 
     # CASO A: Slide de Título e Autor de Música (centralizado na tela)
@@ -200,7 +334,7 @@ def render_overlay_box(
 
             author_font = QFont("Segoe UI", max(14, int(h * 0.040)))
             painter.setFont(author_font)
-            painter.setPen(QColor(180, 180, 205, 220))
+            painter.setPen(effective_text_color)
             author_rect = QRect(
                 safe_rect.left(),
                 safe_rect.top() + int(safe_rect.height() * 0.55),
@@ -212,8 +346,21 @@ def render_overlay_box(
             painter.drawText(safe_rect, Qt.AlignCenter | Qt.TextWordWrap, clean_title)
         return
 
-    # CASO B: Versículo Bíblico (texto em destaque no centro + referência e versão fixas e discretas no rodapé)
+    # CASO B: Versículo Bíblico (texto em destaque no centro + referência e versão no rodapé)
     if not is_song:
+        body_top = safe_rect.top()
+
+        # Rótulo discreto opcional no topo (ex.: "DIRIGENTE" / "CONGREGAÇÃO" na leitura alternada)
+        if overlay.subtitulo_topo and overlay.subtitulo_topo.strip():
+            top_h = max(16, int(h * 0.042))
+            top_rect = QRect(safe_rect.left(), safe_rect.top(), safe_rect.width(), top_h)
+            top_font = QFont("Segoe UI", max(10, int(h * 0.024)), QFont.Bold)
+            top_font.setLetterSpacing(QFont.AbsoluteSpacing, max(1.0, h * 0.002))
+            painter.setFont(top_font)
+            painter.setPen(effective_text_color)
+            painter.drawText(top_rect, Qt.AlignCenter, overlay.subtitulo_topo.strip().upper())
+            body_top = top_rect.bottom() + int(h * 0.015)
+
         ref_h = max(20, int(h * 0.055))
         ref_rect = QRect(safe_rect.left(), safe_rect.bottom() - ref_h, safe_rect.width(), ref_h)
 
@@ -223,23 +370,22 @@ def render_overlay_box(
             if f"({sigla})" not in ref_text and not ref_text.endswith(sigla):
                 ref_text = f"{ref_text} ({sigla})"
 
-        # Referência discreta no rodapé da área segura
+        # Referência e sigla da versão no rodapé com a mesma cor configurada do texto (sem transparência)
         ref_font = QFont("Segoe UI", max(12, int(h * 0.034)), QFont.Bold)
         painter.setFont(ref_font)
-        accent_color = QColor(96, 165, 250)  # Azul claro suave
-        painter.setPen(accent_color)
+        painter.setPen(effective_text_color)
         painter.drawText(ref_rect, Qt.AlignCenter, ref_text)
 
         # Área do corpo do versículo
         body_bottom = ref_rect.top() - int(h * 0.02)
         text_rect = QRect(
             safe_rect.left(),
-            safe_rect.top(),
+            body_top,
             safe_rect.width(),
-            body_bottom - safe_rect.top(),
+            body_bottom - body_top,
         )
 
-    # CASO C: Estrofe de Música (nome da música discreto no topo + letra centralizada ocupando a tela)
+    # CASO C: Estrofe de Música (nome da música no topo + letra centralizada ocupando a tela)
     else:
         header_h = max(18, int(h * 0.045))
         header_rect = QRect(safe_rect.left(), safe_rect.top(), safe_rect.width(), header_h)
@@ -247,7 +393,7 @@ def render_overlay_box(
         header_text = overlay.titulo.replace("♫ ", "").strip().upper()
         header_font = QFont("Segoe UI", max(11, int(h * 0.028)), QFont.Bold)
         painter.setFont(header_font)
-        painter.setPen(QColor(220, 220, 240, 200))
+        painter.setPen(effective_text_color)
         painter.drawText(header_rect, Qt.AlignCenter, header_text)
 
         # Área do corpo da estrofe
@@ -266,31 +412,10 @@ def render_overlay_box(
     min_allowed_px = max(10, int(h * 0.018))
 
     if not is_song:
-        # Bíblia: Renderização formatada via QTextDocument (número em negrito e azul de destaque)
-        accent_hex = accent_color.name()
+        # Bíblia: Renderização formatada via QTextDocument (número em negrito com a mesma cor do texto)
         text_hex = effective_text_color.name()
-
-        paragraphs = []
         para_spacing = max(6, int(h * 0.015))
-        for raw_line in overlay.corpo.split("\n"):
-            line = raw_line.strip()
-            if not line:
-                continue
-            m = re.match(r"^(\d+)\s+(.*)$", line, re.DOTALL)
-            if m:
-                num_str = m.group(1)
-                verse_txt = html.escape(m.group(2))
-                p_html = (
-                    f'<p style="margin: 0; padding-bottom: {para_spacing}px;">'
-                    f'<span style="color: {accent_hex}; font-weight: bold;">{num_str}</span> '
-                    f'<span style="color: {text_hex};">{verse_txt}</span>'
-                    f'</p>'
-                )
-            else:
-                p_html = f'<p style="margin: 0; padding-bottom: {para_spacing}px; color: {text_hex};">{html.escape(line)}</p>'
-            paragraphs.append(p_html)
-
-        html_body = f'<div style="text-align: center; line-height: 1.35;">{"".join(paragraphs)}</div>'
+        html_body = build_bible_overlay_html(overlay.corpo, text_hex, para_spacing)
 
         doc = QTextDocument()
         doc.setDocumentMargin(0)

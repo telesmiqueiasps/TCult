@@ -213,3 +213,44 @@ def test_clean_song_cards_and_projection():
     # Cards 1 e 2 são estrofes, sem rótulos de estrofe/refrão na referência projetada
     assert cards[1].referencia_opcional is None
     assert cards[2].referencia_opcional is None
+
+
+def test_builtin_background_templates_available_for_bible_and_songs(qapp, temp_db):
+    """Garante que os 4 templates em resources/templates aparecem para Bíblia e Músicas."""
+    from app.core.paths import list_builtin_template_files
+    from app.ui.widgets.background_dialog import BackgroundDialog
+
+    files = list_builtin_template_files()
+    assert [f.name for f in files[:4]] == ["1.png", "2.png", "3.png", "4.png"]
+
+    settings_repo = SettingsRepository()
+    bg_repo = BackgroundRepository()
+
+    for target in ("bible", "song"):
+        dlg = BackgroundDialog(target, settings_repo, bg_repo)
+        labels = [dlg.list_templates.item(i).text() for i in range(dlg.list_templates.count())]
+        assert labels[:4] == [
+            "Template 1 (Padrão)",
+            "Template 2 (Padrão)",
+            "Template 3 (Padrão)",
+            "Template 4 (Padrão)",
+        ]
+
+        # Template padrão não pode ser excluído pelo botão de exclusão
+        dlg.list_templates.setCurrentRow(0)
+        assert dlg.btn_del_img.isEnabled() is False
+
+        # Seleciona Template 2 no modo Imagem e salva
+        dlg.rb_image.setChecked(True)
+        dlg.list_templates.setCurrentRow(1)
+        dlg._on_template_selected(dlg.list_templates.item(1))
+        dlg._on_save_and_apply()
+
+        saved = (
+            settings_repo.get_bible_background()
+            if target == "bible"
+            else settings_repo.get_song_background()
+        )
+        assert saved.mode == "image"
+        assert saved.image_path is not None
+        assert saved.image_path.endswith("2.png")

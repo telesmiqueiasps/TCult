@@ -111,6 +111,10 @@ class SongService:
             return False
         return song.titulo.strip().upper() in overlay.titulo.strip().upper()
 
+    def find_duplicate(self, titulo: str, autor: Optional[str] = None) -> Optional[Song]:
+        """Verifica se já existe música com o mesmo título e autor no catálogo."""
+        return self.repo.find_by_title_and_author(titulo, autor)
+
     def delete_song(self, song_id: int) -> bool:
         """Remove a música do catálogo e em cascata de repertórios e estrofes."""
         if self.is_song_projected(song_id):

@@ -28,6 +28,12 @@ pyinstaller --noconfirm --onedir --windowed `
   --icon "resources/icons/logo.ico" `
   --collect-all "PySide6" `
   --collect-all "fitz" `
+  --hidden-import "PySide6.QtMultimedia" `
+  --hidden-import "PySide6.QtMultimediaWidgets" `
+  --hidden-import "PySide6.QtWebEngineWidgets" `
+  --hidden-import "PySide6.QtWebEngineCore" `
+  --hidden-import "PySide6.QtWebChannel" `
+  --hidden-import "PySide6.QtPositioning" `
   --add-data "resources/bibles_seed.db;resources" `
   --add-data "resources/icons;resources/icons" `
   --add-data "scripts/generate_sample_pdf.py;scripts" `
@@ -54,6 +60,12 @@ pyinstaller --noconfirm --onefile --windowed `
   --icon "resources/icons/logo.ico" `
   --collect-all "PySide6" `
   --collect-all "fitz" `
+  --hidden-import "PySide6.QtMultimedia" `
+  --hidden-import "PySide6.QtMultimediaWidgets" `
+  --hidden-import "PySide6.QtWebEngineWidgets" `
+  --hidden-import "PySide6.QtWebEngineCore" `
+  --hidden-import "PySide6.QtWebChannel" `
+  --hidden-import "PySide6.QtPositioning" `
   --add-data "resources/bibles_seed.db;resources" `
   --add-data "resources/icons;resources/icons" `
   main.py
@@ -69,7 +81,10 @@ O arquivo gerado ficará em:
 - `--name "TeleLy"`: Define o nome oficial do executável como `TeleLy.exe`.
 - `--noconfirm`: Sobrescreve saídas de compilações anteriores sem perguntar.
 - `--windowed` (ou `-w`): Não abre a janela preta do prompt de comando (console) ao iniciar o programa, exibindo apenas a interface gráfica.
-- `--collect-all "PySide6"`: Garante a cópia de todos os plugins Qt essenciais (plataforma Windows `qwindows.dll`, decodificadores de imagem, estilos e fontes).
+- `--collect-all "PySide6"`: Garante a cópia de todos os plugins Qt essenciais (plataforma Windows `qwindows.dll`, decodificadores de imagem `imageformats`, plugins do Qt Multimedia `plugins/multimedia`, backend FFmpeg, processo `QtWebEngineProcess.exe`, recursos `.pak`/`.dat` e traduções do Qt WebEngine).
+- `--hidden-import "PySide6.QtMultimedia"` e `--hidden-import "PySide6.QtMultimediaWidgets"`: Garante que os módulos de reprodução de vídeo e seleção de dispositivos de áudio sejam empacotados no `.exe`.
+- `--hidden-import "PySide6.QtWebEngineWidgets"` / `"PySide6.QtWebEngineCore"` / `"PySide6.QtWebChannel"` / `"PySide6.QtPositioning"`: Garante que a janela de **Pesquisar música na web** funcione no `.exe` (incluindo `QtWebEngineProcess.exe`, recursos e traduções).
+  > **Nota sobre tamanho do pacote**: incluir o **Qt WebEngine** (motor Chromium) aumenta consideravelmente o tamanho final do instalador/pasta empacotada (cerca de 150 a 200 MB adicionais). Recomenda-se usar o modo **One-Folder (`--onedir`)** para inicialização rápida.
 - `--collect-all "fitz"`: Inclui os binários C++ e dados do PyMuPDF para renderização offline de PDFs.
 - `--add-data "resources/bibles_seed.db;resources"`: Inclui o banco semente com as 4 versões da Bíblia (ARA, ACF, NAA, NVI), normalizadas com 66 livros e FTS5.
 - `--add-data "resources/icons;resources/icons"`: Inclui o conjunto de ícones e logotipos em modo claro e escuro (`logo.png`, `logo_escuro.png`).
@@ -85,6 +100,9 @@ O arquivo gerado ficará em:
    - Abertura da janela do operador com título **TeleLy** e ícone na barra de tarefas.
    - Migração automática da pasta `%APPDATA%\T-Cult` para `%APPDATA%\TeleLy` caso exista dados antigos.
    - Importação de um PDF de teste.
+   - Importação e projeção de uma imagem PNG/JPG na aba **Imagens**.
+   - **Verificação de vídeo no `.exe`**: abra a aba **Vídeos**, importe e reproduza um arquivo **MP4 (H.264 + AAC)**, confirmando imagem na pré-visualização, na janela de teste/espelho e áudio sem duplicação.
+   - **Verificação da pesquisa web de música no `.exe`**: na aba **Músicas & Louvores**, clique em **Nova Música → Pesquisar na web**, pesquise uma música, selecione a letra e clique em **Usar texto selecionado**, confirmando abertura do formulário preenchido e salvamento no catálogo.
    - Abertura do telão com o botão **Iniciar Projeção** (ou janela de teste no cabeçalho).
    - Fechamento limpo do executável.
 

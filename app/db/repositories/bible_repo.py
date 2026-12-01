@@ -242,6 +242,26 @@ class BibleRepository:
                 testamento=row["testamento"],
             )
 
+    def get_book_by_number(self, versao_id: int, numero: int) -> Optional[BibleBook]:
+        """Recupera um livro bíblico pelo número canônico (1..66) em uma versão específica."""
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT * FROM biblia_livros WHERE versao_id = ? AND numero = ? LIMIT 1;",
+                (versao_id, numero),
+            )
+            row = cursor.fetchone()
+            if not row:
+                return None
+            return BibleBook(
+                id=row["id"],
+                versao_id=row["versao_id"],
+                numero=row["numero"],
+                nome=row["nome"],
+                abreviacao=row["abreviacao"],
+                testamento=row["testamento"],
+            )
+
     def add_verses(self, verses: List[BibleVerse]) -> None:
         """Insere versículos em lote."""
         if not verses:

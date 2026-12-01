@@ -17,6 +17,7 @@ class ProjectionService(QObject):
     state_changed = Signal(object)           # ProjectionState
     slide_changed = Signal(object, object, int, int) # (current_slide, next_slide, index, total)
     overlay_changed = Signal(object)         # OverlayContent ou None
+    video_frame_updated = Signal(object)     # QImage do quadro atual do vídeo
     blackout_toggled = Signal(bool)          # is_blackout
     whiteout_toggled = Signal(bool)          # is_whiteout
     projection_toggled = Signal(bool)        # is_live
@@ -27,6 +28,7 @@ class ProjectionService(QObject):
         self._slides: List[Slide] = []
         self._current_slide_index: int = -1
         self._overlay: Optional[OverlayContent] = None
+        self._current_video_frame: Optional[object] = None
         self._is_live: bool = False
         self._is_blackout: bool = False
         self._is_whiteout: bool = False
@@ -59,6 +61,22 @@ class ProjectionService(QObject):
     @property
     def overlay(self) -> Optional[OverlayContent]:
         return self._overlay
+
+    @property
+    def current_video_frame(self) -> Optional[object]:
+        """Retorna o último quadro de vídeo (QImage) entregue pelo player único."""
+        return self._current_video_frame
+
+    def set_video_frame(self, frame: Optional[object]) -> None:
+        """Atualiza o quadro atual de vídeo e notifica todas as janelas sem recarregar estado."""
+        self._current_video_frame = frame
+        self.video_frame_updated.emit(frame)
+
+    def clear_video_frame(self) -> None:
+        """Limpa o quadro atual de vídeo."""
+        if self._current_video_frame is not None:
+            self._current_video_frame = None
+            self.video_frame_updated.emit(None)
 
     @property
     def has_overlay(self) -> bool:
@@ -178,7 +196,11 @@ class ProjectionService(QObject):
     def hide_overlay(self) -> None:
         """Fecha o overlay e retorna imediatamente a visualização do slide base."""
         if self._overlay is not None:
+            was_video = (self._overlay.tipo == OverlayType.VIDEO)
             self._overlay = None
+            if was_video:
+                self._current_video_frame = None
+                self.video_frame_updated.emit(None)
             self.overlay_changed.emit(None)
             self._notify_state_changed()
 
@@ -194,7 +216,11 @@ class ProjectionService(QObject):
            Encerra a projeção por completo.
         """
         if self._overlay is not None:
+            was_video = (self._overlay.tipo == OverlayType.VIDEO)
             self._overlay = None
+            if was_video:
+                self._current_video_frame = None
+                self.video_frame_updated.emit(None)
             self.overlay_changed.emit(None)
 
             if self._projection_source == "overlay" or not self.has_base_presentation:

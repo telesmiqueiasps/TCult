@@ -240,11 +240,56 @@ def _migration_v4(conn: sqlite3.Connection) -> None:
     """)
 
 
+def _migration_v5(conn: sqlite3.Connection) -> None:
+    """Cria tabelas de biblioteca de mídia: imagens e videos."""
+    cursor = conn.cursor()
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS imagens (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nome TEXT NOT NULL,
+        caminho TEXT NOT NULL,
+        largura INTEGER DEFAULT 0,
+        altura INTEGER DEFAULT 0,
+        criado_em TEXT NOT NULL
+    );
+    """)
+    cursor.execute("""
+    CREATE INDEX IF NOT EXISTS idx_imagens_criado_em
+    ON imagens (criado_em DESC);
+    """)
+
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS videos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nome TEXT NOT NULL,
+        caminho TEXT NOT NULL,
+        duracao_ms INTEGER DEFAULT 0,
+        thumb_path TEXT,
+        criado_em TEXT NOT NULL
+    );
+    """)
+    cursor.execute("""
+    CREATE INDEX IF NOT EXISTS idx_videos_criado_em
+    ON videos (criado_em DESC);
+    """)
+
+
+def _migration_v6(conn: sqlite3.Connection) -> None:
+    """Adiciona coluna 'apresentado' na tabela slides para marcar slides já exibidos."""
+    cursor = conn.cursor()
+    cursor.execute("PRAGMA table_info(slides);")
+    colunas = [r[1] for r in cursor.fetchall()]
+    if "apresentado" not in colunas:
+        cursor.execute("ALTER TABLE slides ADD COLUMN apresentado INTEGER NOT NULL DEFAULT 0;")
+
+
 MIGRATIONS: List[MigrationStep] = [
     (1, "Esquema inicial com apresentacoes, biblia, musicas e configuracoes", _migration_v1),
     (2, "Tabelas de repertorio de musicas e historico de biblia", _migration_v2),
     (3, "Versoes embutidas, apelidos de busca e FTS5", _migration_v3),
     (4, "Tabela de fundos e templates de imagem", _migration_v4),
+    (5, "Tabelas de biblioteca de midia: imagens e videos", _migration_v5),
+    (6, "Marca de slide apresentado/exibido na grade de miniaturas", _migration_v6),
 ]
 
 

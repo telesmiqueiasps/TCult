@@ -12,6 +12,8 @@ class OverlayType(Enum):
     BIBLE = "bible"
     SONG = "song"
     TEXT = "text"
+    IMAGE = "image"
+    VIDEO = "video"
 
 
 @dataclass
@@ -19,8 +21,12 @@ class OverlayContent:
     """Conteúdo exibido na camada sobreposta (overlay)."""
     tipo: OverlayType
     titulo: str
-    corpo: str
+    corpo: str = ""
     referencia_opcional: Optional[str] = None
+    subtitulo_topo: Optional[str] = None  # Ex.: "Dirigente" ou "Congregação" na leitura alternada
+    media_path: Optional[str] = None
+    fit_mode: str = "fit"  # "fit" (Ajustar) | "fill" (Preencher)
+    media_pixmap: Optional[object] = None  # QPixmap ou QImage pré-carregado
 
 
 @dataclass

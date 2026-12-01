@@ -49,12 +49,19 @@ class ProjectionWindow(QWidget):
             self.setWindowIcon(QIcon(str(ico_path)))
 
         self._current_pixmap: Optional[QPixmap] = None
+        self._current_video_frame: Optional[object] = projection_service.current_video_frame
         self._state: ProjectionState = projection_service.get_state()
         self._target_screen: Optional[QScreen] = None
         self._last_logged_overlay: Optional[str] = None
 
         self.projection_service.state_changed.connect(self._on_state_changed)
+        self.projection_service.video_frame_updated.connect(self._on_video_frame_updated)
         self._update_pixmap_from_state()
+
+    def _on_video_frame_updated(self, frame) -> None:
+        self._current_video_frame = frame
+        if self._state.has_overlay and self._state.overlay and self._state.overlay.tipo == OverlayType.VIDEO:
+            self.update()
 
     def log_projection_diagnostics(self, context: str, overlay_rect: Optional[QRect] = None) -> None:
         """Registra log de diagnóstico (nível INFO) com dados do monitor, escala e dimensões."""
@@ -170,6 +177,7 @@ class ProjectionWindow(QWidget):
             self._state,
             self._current_pixmap,
             is_preview=False,
+            video_frame=self._current_video_frame,
         )
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
@@ -225,10 +233,17 @@ class ProjectionMirrorWindow(QWidget):
             self.setWindowIcon(QIcon(str(ico_path)))
 
         self._current_pixmap: Optional[QPixmap] = None
+        self._current_video_frame: Optional[object] = projection_service.current_video_frame
         self._state: ProjectionState = projection_service.get_state()
 
         self.projection_service.state_changed.connect(self._on_state_changed)
+        self.projection_service.video_frame_updated.connect(self._on_video_frame_updated)
         self._update_pixmap_from_state()
+
+    def _on_video_frame_updated(self, frame) -> None:
+        self._current_video_frame = frame
+        if self._state.has_overlay and self._state.overlay and self._state.overlay.tipo == OverlayType.VIDEO:
+            self.update()
 
     def _get_target_aspect_ratio(self) -> tuple[int, int]:
         """Calcula a proporção real (aspect ratio) do monitor configurado ou padrão 16:9."""
@@ -288,6 +303,7 @@ class ProjectionMirrorWindow(QWidget):
             self._state,
             self._current_pixmap,
             is_preview=True,
+            video_frame=self._current_video_frame,
         )
 
     def keyPressEvent(self, event: QKeyEvent) -> None:

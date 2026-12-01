@@ -35,3 +35,18 @@ DEFAULT_SONG_FONT_SIZE = 46
 MIN_FONT_SIZE = 20
 MAX_FONT_SIZE = 150
 FONT_SIZE_STEP = 4
+
+# Configurações das abas Imagens e Vídeos
+CONFIG_KEY_IMAGE_FIT_MODE = "image_fit_mode"
+CONFIG_KEY_VIDEO_FIT_MODE = "video_fit_mode"
+CONFIG_KEY_COPY_VIDEOS_ON_IMPORT = "copy_videos_on_import"
+CONFIG_KEY_AUDIO_OUTPUT_DEVICE = "audio_output_device_id"
+CONFIG_KEY_VIDEO_ON_END = "video_on_end"
+CONFIG_KEY_VIDEO_VOLUME = "video_volume"
+
+MEDIA_FIT_MODE_CONTAIN = "fit"   # Ajustar (inteira com faixas pretas)
+MEDIA_FIT_MODE_COVER = "fill"    # Preencher (cobre 100%, cortando bordas)
+
+VIDEO_ON_END_HOLD = "hold"       # Manter último quadro (padrão)
+VIDEO_ON_END_CLOSE = "close"     # Fechar ao terminar
+VIDEO_ON_END_LOOP = "loop"       # Repetir ao terminar

@@ -50,6 +50,8 @@ from app.ui.widgets.bible_search_modal import BibleQuickSearchModal
 logger = logging.getLogger("tcult.bible_page")
 
 CONFIG_KEY_BIBLE_SPLITTER = "bible_splitter_state"
+CONFIG_KEY_ALT_ODD_VERSION = "bible_alt_odd_version_sigla"
+CONFIG_KEY_ALT_EVEN_VERSION = "bible_alt_even_version_sigla"
 
 
 class HistoryChipButton(QPushButton):
@@ -140,6 +142,9 @@ class BiblePage(QWidget):
 
         self._selected_date: str = datetime.date.today().isoformat()
         self._current_version: Optional[BibleVersion] = None
+        self._alternating_mode: bool = False
+        self._odd_version: Optional[BibleVersion] = None
+        self._even_version: Optional[BibleVersion] = None
         self._current_book: Optional[BibleBook] = None
         self._current_chapter: int = 1
         self._current_verses: List[BibleVerse] = []
@@ -230,11 +235,31 @@ class BiblePage(QWidget):
         tools_bar = QHBoxLayout()
         tools_bar.setSpacing(8)
 
-        # Seletor de Versão
-        tools_bar.addWidget(QLabel("Versão:"))
+        # Seletor de Versão (ocultado no modo Leitura Alternada para evitar confusão)
+        self.lbl_version = QLabel("Versão:")
+        tools_bar.addWidget(self.lbl_version)
         self.combo_version = QComboBox()
         self.combo_version.currentIndexChanged.connect(self._on_version_changed)
         tools_bar.addWidget(self.combo_version)
+
+        # Botão Leitura Alternada (Ímpares = Dirigente / Pares = Congregação)
+        self.btn_alternating = QPushButton("Leitura Alternada")
+        self.btn_alternating.setCheckable(True)
+        self.btn_alternating.setCursor(Qt.PointingHandCursor)
+        self.btn_alternating.setToolTip(
+            "Alterna automaticamente entre duas versões da Bíblia:\n"
+            "Versículos ímpares (Dirigente) e versículos pares (Congregação)."
+        )
+        self.btn_alternating.setStyleSheet("""
+            QPushButton:checked {
+                background-color: #2563eb;
+                color: #ffffff;
+                border: 1px solid #2563eb;
+                font-weight: bold;
+            }
+        """)
+        self.btn_alternating.toggled.connect(self._on_alternating_toggled)
+        tools_bar.addWidget(self.btn_alternating)
 
         tools_bar.addSpacing(8)
 
@@ -280,7 +305,7 @@ class BiblePage(QWidget):
         tools_bar.addWidget(self.btn_font_minus)
 
         self.lbl_font_val = QLabel(f"{self._font_size} pt")
-        self.lbl_font_val.setStyleSheet("font-weight: bold; min-width: 48px; color: #ffffff;")
+        self.lbl_font_val.setStyleSheet("font-weight: bold; min-width: 48px;")
         self.lbl_font_val.setAlignment(Qt.AlignCenter)
         tools_bar.addWidget(self.lbl_font_val)
 
@@ -318,6 +343,51 @@ class BiblePage(QWidget):
         tools_bar.addWidget(self.btn_project)
 
         main_layout.addLayout(tools_bar)
+
+        # 2b. Faixa de Configuração da Leitura Alternada (visível apenas quando ativada)
+        self.alternating_bar = QFrame()
+        self.alternating_bar.setStyleSheet("""
+            QFrame {
+                background-color: rgba(37, 99, 235, 0.08);
+                border: 1px solid rgba(37, 99, 235, 0.35);
+                border-radius: 6px;
+            }
+        """)
+        alt_layout = QHBoxLayout(self.alternating_bar)
+        alt_layout.setContentsMargins(10, 5, 10, 5)
+        alt_layout.setSpacing(10)
+
+        lbl_alt_title = QLabel("Leitura Alternada:")
+        lbl_alt_title.setStyleSheet("font-weight: bold; color: #2563eb; border: none; background: transparent;")
+        alt_layout.addWidget(lbl_alt_title)
+
+        lbl_odd = QLabel("Ímpares (Dirigente):")
+        lbl_odd.setStyleSheet("font-weight: 600; border: none; background: transparent;")
+        alt_layout.addWidget(lbl_odd)
+
+        self.combo_odd_version = QComboBox()
+        self.combo_odd_version.setMinimumWidth(180)
+        self.combo_odd_version.currentIndexChanged.connect(self._on_alternating_versions_changed)
+        alt_layout.addWidget(self.combo_odd_version)
+
+        lbl_even = QLabel("Pares (Congregação):")
+        lbl_even.setStyleSheet("font-weight: 600; border: none; background: transparent;")
+        alt_layout.addWidget(lbl_even)
+
+        self.combo_even_version = QComboBox()
+        self.combo_even_version.setMinimumWidth(180)
+        self.combo_even_version.currentIndexChanged.connect(self._on_alternating_versions_changed)
+        alt_layout.addWidget(self.combo_even_version)
+
+        self.btn_swap_alternating = QPushButton("⇄ Inverter")
+        self.btn_swap_alternating.setCursor(Qt.PointingHandCursor)
+        self.btn_swap_alternating.setToolTip("Trocar as versões entre Ímpares (Dirigente) e Pares (Congregação)")
+        self.btn_swap_alternating.clicked.connect(self._on_swap_alternating_versions)
+        alt_layout.addWidget(self.btn_swap_alternating)
+
+        alt_layout.addStretch(1)
+        self.alternating_bar.setVisible(False)
+        main_layout.addWidget(self.alternating_bar)
 
         # 3. Navegador Principal em 3 Colunas via QSplitter: Livros | Capítulos | Versículos
         self.splitter = QSplitter(Qt.Horizontal, self)
@@ -527,12 +597,47 @@ class BiblePage(QWidget):
             logger.warning("Falha ao sincronizar semente bíblica: %s", e)
 
     def _load_versions(self) -> None:
-        self.combo_version.clear()
-        versions = self.bible_service.list_versions()
-        for v in versions:
-            self.combo_version.addItem(f"{v.nome} ({v.sigla})", v)
+        self.combo_version.blockSignals(True)
+        self.combo_odd_version.blockSignals(True)
+        self.combo_even_version.blockSignals(True)
+        try:
+            self.combo_version.clear()
+            self.combo_odd_version.clear()
+            self.combo_even_version.clear()
+            versions = self.bible_service.list_versions()
+            for v in versions:
+                label = f"{v.nome} ({v.sigla})"
+                self.combo_version.addItem(label, v)
+                self.combo_odd_version.addItem(label, v)
+                self.combo_even_version.addItem(label, v)
+
+            if self.combo_version.count() > 0:
+                self.combo_version.setCurrentIndex(0)
+
+            # Restaura a última dupla configurada na Leitura Alternada (ou padrão 0 e 1)
+            saved_odd = (self.settings_repo.get(CONFIG_KEY_ALT_ODD_VERSION, "") or "").upper()
+            saved_even = (self.settings_repo.get(CONFIG_KEY_ALT_EVEN_VERSION, "") or "").upper()
+
+            odd_idx = 0
+            even_idx = 1 if len(versions) > 1 else 0
+            for idx, v in enumerate(versions):
+                if saved_odd and v.sigla.upper() == saved_odd:
+                    odd_idx = idx
+                if saved_even and v.sigla.upper() == saved_even:
+                    even_idx = idx
+
+            if self.combo_odd_version.count() > 0:
+                self.combo_odd_version.setCurrentIndex(odd_idx)
+                self._odd_version = self.combo_odd_version.currentData()
+            if self.combo_even_version.count() > 0:
+                self.combo_even_version.setCurrentIndex(even_idx)
+                self._even_version = self.combo_even_version.currentData()
+        finally:
+            self.combo_version.blockSignals(False)
+            self.combo_odd_version.blockSignals(False)
+            self.combo_even_version.blockSignals(False)
+
         if self.combo_version.count() > 0:
-            self.combo_version.setCurrentIndex(0)
             self._on_version_changed()
 
     def _on_version_changed(self) -> None:
@@ -540,6 +645,59 @@ class BiblePage(QWidget):
         if not self._current_version:
             return
         self._load_books()
+
+    def _on_alternating_toggled(self, checked: bool) -> None:
+        self._alternating_mode = bool(checked)
+        self.lbl_version.setVisible(not self._alternating_mode)
+        self.combo_version.setVisible(not self._alternating_mode)
+        self.alternating_bar.setVisible(self._alternating_mode)
+
+        if self._current_book:
+            prev_verse_num = self._get_selected_verse_number()
+            self._load_verses_for_chapter(self._current_book, self._current_chapter, preserve_verse=prev_verse_num)
+
+    def _on_alternating_versions_changed(self) -> None:
+        self._odd_version = self.combo_odd_version.currentData()
+        self._even_version = self.combo_even_version.currentData()
+
+        if self._odd_version:
+            self.settings_repo.set(CONFIG_KEY_ALT_ODD_VERSION, self._odd_version.sigla)
+        if self._even_version:
+            self.settings_repo.set(CONFIG_KEY_ALT_EVEN_VERSION, self._even_version.sigla)
+
+        if self._alternating_mode and self._current_book:
+            prev_verse_num = self._get_selected_verse_number()
+            self._load_verses_for_chapter(self._current_book, self._current_chapter, preserve_verse=prev_verse_num)
+
+    def _on_swap_alternating_versions(self) -> None:
+        odd_idx = self.combo_odd_version.currentIndex()
+        even_idx = self.combo_even_version.currentIndex()
+        if odd_idx < 0 or even_idx < 0:
+            return
+        self.combo_odd_version.blockSignals(True)
+        self.combo_even_version.blockSignals(True)
+        try:
+            self.combo_odd_version.setCurrentIndex(even_idx)
+            self.combo_even_version.setCurrentIndex(odd_idx)
+        finally:
+            self.combo_odd_version.blockSignals(False)
+            self.combo_even_version.blockSignals(False)
+        self._on_alternating_versions_changed()
+
+    def _get_selected_verse_number(self) -> Optional[int]:
+        if 0 <= self._selected_verse_index < len(self._current_verses):
+            return self._current_verses[self._selected_verse_index].versiculo
+        return None
+
+    def _resolve_role_label(self, verses: List[BibleVerse]) -> Optional[str]:
+        """Retorna o rótulo discreto de leitura alternada (Dirigente / Congregação) ou None no modo normal."""
+        if not self._alternating_mode or not verses:
+            return None
+        has_odd = any(v.versiculo % 2 == 1 for v in verses)
+        has_even = any(v.versiculo % 2 == 0 for v in verses)
+        if has_odd and has_even:
+            return "Dirigente / Congregação"
+        return "Dirigente" if has_odd else "Congregação"
 
     def _load_books(self) -> None:
         self.list_books_vt.clear()
@@ -654,20 +812,57 @@ class BiblePage(QWidget):
         self._select_chapter(chapter)
         self.txt_quick_chapter.setText(str(chapter))
 
-    def _load_verses_for_chapter(self, book: BibleBook, chapter: int) -> None:
+    def _load_verses_for_chapter(
+        self,
+        book: BibleBook,
+        chapter: int,
+        preserve_verse: Optional[int] = None,
+    ) -> None:
         self.list_verses.clear()
         if not book:
             return
 
-        self.lbl_verses_title.setText(f"Versículos — {book.nome} {chapter}")
-        self._current_verses = self.bible_service.list_verses(book.id, chapter)
+        if (
+            self._alternating_mode
+            and self._odd_version
+            and self._even_version
+            and self._odd_version.id is not None
+            and self._even_version.id is not None
+        ):
+            self.lbl_verses_title.setText(
+                f"Versículos — {book.nome} {chapter} "
+                f"(Alternada: {self._odd_version.sigla} / {self._even_version.sigla})"
+            )
+            self._current_verses = self.bible_service.get_alternating_verses(
+                book.numero,
+                chapter,
+                self._odd_version.id,
+                self._even_version.id,
+            )
+            for verse in self._current_verses:
+                role = "Dirigente" if (verse.versiculo % 2 == 1) else "Congregação"
+                sigla = verse.versao_sigla or ""
+                prefix = f"[{role} · {sigla}]" if sigla else f"[{role}]"
+                item = QListWidgetItem(f"{verse.versiculo}  {prefix}  {verse.texto}")
+                item.setData(Qt.UserRole, verse)
+                self.list_verses.addItem(item)
+        else:
+            self.lbl_verses_title.setText(f"Versículos — {book.nome} {chapter}")
+            self._current_verses = self.bible_service.list_verses(book.id, chapter)
 
-        for verse in self._current_verses:
-            item = QListWidgetItem(f"{verse.versiculo}  {verse.texto}")
-            item.setData(Qt.UserRole, verse)
-            self.list_verses.addItem(item)
+            for verse in self._current_verses:
+                item = QListWidgetItem(f"{verse.versiculo}  {verse.texto}")
+                item.setData(Qt.UserRole, verse)
+                self.list_verses.addItem(item)
 
         if self.list_verses.count() > 0:
+            if preserve_verse is not None:
+                for idx, v in enumerate(self._current_verses):
+                    if v.versiculo == preserve_verse:
+                        self.list_verses.setCurrentRow(idx)
+                        self._selected_verse_index = idx
+                        self.list_verses.scrollToItem(self.list_verses.item(idx))
+                        return
             self.list_verses.setCurrentRow(0)
             self._selected_verse_index = 0
 
@@ -684,14 +879,14 @@ class BiblePage(QWidget):
             verses: List[BibleVerse] = [item.data(Qt.UserRole) for item in selected_items if item.data(Qt.UserRole)]
             if verses:
                 verses.sort(key=lambda v: v.versiculo)
-                self.bible_service.project_verses(verses)
+                self.bible_service.project_verses(verses, role_label=self._resolve_role_label(verses))
                 self.refresh_history_chips()
                 return
 
         if self._selected_verse_index < 0 or not self._current_verses:
             return
         verse = self._current_verses[self._selected_verse_index]
-        self.bible_service.project_verse(verse)
+        self.bible_service.project_verse(verse, role_label=self._resolve_role_label([verse]))
         self.refresh_history_chips()
 
     def navigate_verse(self, direction: int) -> bool:
@@ -906,7 +1101,10 @@ class BiblePage(QWidget):
                     item.setSelected(True)
                     selected_verses.append(verse)
             if selected_verses:
-                self.bible_service.project_verses(selected_verses)
+                self.bible_service.project_verses(
+                    selected_verses,
+                    role_label=self._resolve_role_label(selected_verses),
+                )
                 self.refresh_history_chips()
             return
 

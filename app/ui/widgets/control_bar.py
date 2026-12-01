@@ -108,6 +108,9 @@ class ControlBarWidget(QFrame):
         self.btn_live.clicked.connect(self.toggle_live_clicked.emit)
         layout.addWidget(self.btn_live)
 
+        # Estado inicial vazio ("de 0" e navegação desabilitada)
+        self.update_slide_state(-1, 0)
+
     def _on_goto_clicked(self) -> None:
         target_page = self.spin_slide.value() - 1
         self.goto_clicked.emit(target_page)

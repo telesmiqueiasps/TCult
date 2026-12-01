@@ -29,6 +29,8 @@ from app.core.constants import (
     CONFIG_KEY_DEFAULT_DPI,
     CONFIG_KEY_ALWAYS_OPEN_TEST_WINDOW,
     CONFIG_KEY_THEME_MODE,
+    CONFIG_KEY_COPY_VIDEOS_ON_IMPORT,
+    CONFIG_KEY_AUDIO_OUTPUT_DEVICE,
     THEME_LIGHT,
     THEME_DARK,
     DEFAULT_THEME_MODE,
@@ -55,6 +57,7 @@ class SettingsPage(QWidget):
     """Configuração de monitores, resolução, armazenamento, temas e licenças com layout rolável."""
 
     theme_changed = Signal(str)
+    audio_device_changed = Signal(str)
 
     def __init__(
         self,
@@ -73,6 +76,8 @@ class SettingsPage(QWidget):
         self._snapshot_screen: str = ""
         self._snapshot_dpi: str = "150"
         self._snapshot_always_test: bool = False
+        self._snapshot_copy_videos: bool = False
+        self._snapshot_audio_device: str = ""
 
         self._wheel_blocker = UnfocusedWheelBlocker(self)
 
@@ -210,6 +215,41 @@ class SettingsPage(QWidget):
 
         layout.addWidget(group_bg)
 
+        # 3.5. Mídia e Áudio (Vídeos)
+        group_media = QGroupBox("Mídia e Áudio (Vídeos)")
+        m_layout = QVBoxLayout(group_media)
+        m_layout.setContentsMargins(16, 16, 16, 16)
+        m_layout.setSpacing(10)
+
+        lbl_audio_desc = QLabel(
+            "Escolha o dispositivo de saída de áudio usado na reprodução de vídeos (ex.: mesa de som ou padrão do Windows)."
+        )
+        lbl_audio_desc.setWordWrap(True)
+        lbl_audio_desc.setStyleSheet("color: #a0a0b8; font-size: 12px;")
+        m_layout.addWidget(lbl_audio_desc)
+
+        audio_row = QHBoxLayout()
+        audio_row.setSpacing(10)
+        self.combo_audio_output = QComboBox()
+        self.combo_audio_output.setMinimumHeight(34)
+        self.combo_audio_output.setFocusPolicy(Qt.StrongFocus)
+        self.combo_audio_output.installEventFilter(self._wheel_blocker)
+        audio_row.addWidget(self.combo_audio_output, stretch=1)
+
+        self.btn_refresh_audio = QPushButton("Atualizar Áudio")
+        self.btn_refresh_audio.setMinimumHeight(34)
+        self.btn_refresh_audio.clicked.connect(self.detect_audio_outputs)
+        audio_row.addWidget(self.btn_refresh_audio)
+        m_layout.addLayout(audio_row)
+
+        self.chk_copy_videos = QCheckBox("Copiar vídeos para a pasta do TeleLy ao importar")
+        self.chk_copy_videos.setToolTip(
+            "Desligado por padrão para economizar espaço em disco (registra apenas o caminho original do vídeo)."
+        )
+        m_layout.addWidget(self.chk_copy_videos)
+
+        layout.addWidget(group_media)
+
         # 4. Armazenamento e Diretórios
         group_storage = QGroupBox("Armazenamento e Cache Offline")
         s_layout = QVBoxLayout(group_storage)
@@ -332,6 +372,9 @@ class SettingsPage(QWidget):
         self.combo_dpi.setEnabled(not locked)
         self.btn_cfg_bible_bg.setEnabled(not locked)
         self.btn_cfg_song_bg.setEnabled(not locked)
+        self.combo_audio_output.setEnabled(not locked)
+        self.btn_refresh_audio.setEnabled(not locked)
+        self.chk_copy_videos.setEnabled(not locked)
         self.btn_open_data_folder.setEnabled(True)  # Sempre habilitado!
 
         self.btn_edit.setVisible(locked)
@@ -344,6 +387,30 @@ class SettingsPage(QWidget):
         self._snapshot_screen = self.combo_screens.currentData() or ""
         self._snapshot_dpi = self.combo_dpi.currentData() or "150"
         self._snapshot_always_test = self.chk_always_test_window.isChecked()
+        self._snapshot_copy_videos = self.chk_copy_videos.isChecked()
+        self._snapshot_audio_device = self.combo_audio_output.currentData() or ""
+
+    def detect_audio_outputs(self) -> None:
+        """Detecta dispositivos de saída de áudio disponíveis no sistema operacional."""
+        self.combo_audio_output.clear()
+        self.combo_audio_output.addItem("Padrão do sistema", "")
+
+        saved_audio_id = self.settings_repo.get(CONFIG_KEY_AUDIO_OUTPUT_DEVICE, "")
+        selected_idx = 0
+
+        try:
+            from PySide6.QtMultimedia import QMediaDevices
+
+            for idx, dev in enumerate(QMediaDevices.audioOutputs(), start=1):
+                dev_id = bytes(dev.id()).decode("utf-8", errors="ignore")
+                label = dev.description() or dev_id
+                self.combo_audio_output.addItem(label, dev_id)
+                if saved_audio_id and dev_id == saved_audio_id:
+                    selected_idx = idx
+        except Exception as e:
+            logger.debug("Não foi possível listar dispositivos de áudio: %s", e)
+
+        self.combo_audio_output.setCurrentIndex(selected_idx)
 
     def start_editing(self) -> None:
         """Habilita a edição dos campos."""
@@ -377,6 +444,7 @@ class SettingsPage(QWidget):
     def load_saved_settings(self) -> None:
         """Carrega preferências salvas no banco de dados."""
         self.detect_screens()
+        self.detect_audio_outputs()
 
         saved_dpi = self.settings_repo.get(CONFIG_KEY_DEFAULT_DPI, "150")
         idx_dpi = self.combo_dpi.findData(saved_dpi)
@@ -385,6 +453,9 @@ class SettingsPage(QWidget):
 
         always_open = self.settings_repo.get(CONFIG_KEY_ALWAYS_OPEN_TEST_WINDOW, "false").lower() == "true"
         self.chk_always_test_window.setChecked(always_open)
+
+        copy_videos = self.settings_repo.get(CONFIG_KEY_COPY_VIDEOS_ON_IMPORT, "false").lower() == "true"
+        self.chk_copy_videos.setChecked(copy_videos)
 
         saved_theme = self.settings_repo.get(CONFIG_KEY_THEME_MODE, DEFAULT_THEME_MODE)
         idx_theme = self.combo_theme.findData(saved_theme)
@@ -415,6 +486,13 @@ class SettingsPage(QWidget):
         always_open_str = "true" if self.chk_always_test_window.isChecked() else "false"
         self.settings_repo.set(CONFIG_KEY_ALWAYS_OPEN_TEST_WINDOW, always_open_str)
 
+        copy_videos_str = "true" if self.chk_copy_videos.isChecked() else "false"
+        self.settings_repo.set(CONFIG_KEY_COPY_VIDEOS_ON_IMPORT, copy_videos_str)
+
+        audio_dev_id = self.combo_audio_output.currentData() or ""
+        self.settings_repo.set(CONFIG_KEY_AUDIO_OUTPUT_DEVICE, str(audio_dev_id))
+        self.audio_device_changed.emit(str(audio_dev_id))
+
         theme_mode = self.combo_theme.currentData() or DEFAULT_THEME_MODE
         self.settings_repo.set(CONFIG_KEY_THEME_MODE, theme_mode)
         self.theme_changed.emit(theme_mode)
@@ -423,7 +501,7 @@ class SettingsPage(QWidget):
         self._take_snapshot()
         self.set_locked(True)
 
-        logger.info("Configurações salvas: tela=%s, dpi=%s, espelho=%s, tema=%s", screen_name, dpi_val, always_open_str, theme_mode)
+        logger.info("Configurações salvas: tela=%s, dpi=%s, espelho=%s, tema=%s, copiar_videos=%s", screen_name, dpi_val, always_open_str, theme_mode, copy_videos_str)
         QMessageBox.information(self, "Sucesso", "Configurações salvas com sucesso!")
 
     def cancel_settings(self) -> None:
@@ -446,6 +524,11 @@ class SettingsPage(QWidget):
             self.combo_dpi.setCurrentIndex(idx_dpi)
 
         self.chk_always_test_window.setChecked(self._snapshot_always_test)
+        self.chk_copy_videos.setChecked(self._snapshot_copy_videos)
+
+        idx_audio = self.combo_audio_output.findData(self._snapshot_audio_device)
+        if idx_audio >= 0:
+            self.combo_audio_output.setCurrentIndex(idx_audio)
 
         self.set_locked(True)
 
@@ -457,12 +540,16 @@ class SettingsPage(QWidget):
         current_screen = self.combo_screens.currentData() or ""
         current_dpi = self.combo_dpi.currentData() or "150"
         current_always = self.chk_always_test_window.isChecked()
+        current_copy_videos = self.chk_copy_videos.isChecked()
+        current_audio = self.combo_audio_output.currentData() or ""
 
         return (
             current_theme != self._snapshot_theme
             or current_screen != self._snapshot_screen
             or current_dpi != self._snapshot_dpi
             or current_always != self._snapshot_always_test
+            or current_copy_videos != self._snapshot_copy_videos
+            or current_audio != self._snapshot_audio_device
         )
 
     def prompt_unsaved_changes(self) -> str:

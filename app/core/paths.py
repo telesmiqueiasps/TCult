@@ -152,6 +152,41 @@ def get_backgrounds_dir() -> Path:
     return bg_dir
 
 
+def get_media_images_dir() -> Path:
+    """Retorna o diretório de armazenamento de imagens da biblioteca (media/images)."""
+    img_dir = get_base_data_dir() / "media" / "images"
+    img_dir.mkdir(parents=True, exist_ok=True)
+    return img_dir
+
+
+def get_media_videos_dir() -> Path:
+    """Retorna o diretório de armazenamento de vídeos copiados (media/videos)."""
+    vid_dir = get_base_data_dir() / "media" / "videos"
+    vid_dir.mkdir(parents=True, exist_ok=True)
+    return vid_dir
+
+
+def get_image_thumbs_cache_dir() -> Path:
+    """Retorna o diretório de cache de miniaturas da aba Imagens."""
+    thumb_dir = get_base_data_dir() / "cache" / "image_thumbs"
+    thumb_dir.mkdir(parents=True, exist_ok=True)
+    return thumb_dir
+
+
+def get_video_thumbs_cache_dir() -> Path:
+    """Retorna o diretório de cache de miniaturas da aba Vídeos."""
+    thumb_dir = get_base_data_dir() / "cache" / "video_thumbs"
+    thumb_dir.mkdir(parents=True, exist_ok=True)
+    return thumb_dir
+
+
+def get_web_profile_dir() -> Path:
+    """Retorna o diretório isolado de perfil e cache do navegador embutido de pesquisa."""
+    web_dir = get_base_data_dir() / "web_profile"
+    web_dir.mkdir(parents=True, exist_ok=True)
+    return web_dir
+
+
 def get_resource_path(relative_path: str) -> Path:
     """Retorna o caminho de um recurso embutido, funcionando tanto em dev quanto empacotado (PyInstaller)."""
     if hasattr(sys, "_MEIPASS"):
@@ -171,3 +206,24 @@ def get_icon_path(icon_name: str) -> Optional[Path]:
     """Retorna o caminho de um ícone em resources/icons/ se o arquivo existir, ou None."""
     p = get_resource_path(f"resources/icons/{icon_name}")
     return p if p.is_file() else None
+
+
+def get_builtin_templates_dir() -> Path:
+    """Retorna o diretório de templates de fundo embutidos (resources/templates)."""
+    return get_resource_path("resources/templates")
+
+
+def list_builtin_template_files() -> list[Path]:
+    """Lista as imagens de templates embutidos em resources/templates em ordem natural."""
+    tpl_dir = get_builtin_templates_dir()
+    if not tpl_dir.is_dir():
+        return []
+    supported = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+    files = [p for p in tpl_dir.iterdir() if p.is_file() and p.suffix.lower() in supported]
+
+    def _natural_key(p: Path):
+        stem = p.stem
+        return (0, int(stem), "") if stem.isdigit() else (1, 0, stem.lower())
+
+    files.sort(key=_natural_key)
+    return files

@@ -47,7 +47,7 @@ def test_main_window_and_projection_window_smoke(qapp, tmp_path):
         settings_repo=settings_repo,
     )
     assert window is not None
-    assert window.tabs.count() == 4
+    assert window.tabs.count() == 6
 
     # Testa abertura e fechamento da janela de projeção
     window._open_projection_window()

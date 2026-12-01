@@ -59,7 +59,39 @@ class BibleService:
         """Retorna um versículo específico."""
         return self.repo.get_single_verse(livro_id, capitulo, versiculo)
 
-    def project_verses(self, verses: List[BibleVerse]) -> None:
+    def get_alternating_verses(
+        self,
+        book_numero: int,
+        capitulo: int,
+        odd_version_id: int,
+        even_version_id: int,
+    ) -> List[BibleVerse]:
+        """Retorna os versículos de um capítulo intercalando duas versões (ímpares vs pares)."""
+        odd_book = self.repo.get_book_by_number(odd_version_id, book_numero)
+        even_book = self.repo.get_book_by_number(even_version_id, book_numero)
+
+        odd_verses = self.repo.get_verses(odd_book.id, capitulo) if (odd_book and odd_book.id) else []
+        even_verses = self.repo.get_verses(even_book.id, capitulo) if (even_book and even_book.id) else []
+
+        odd_map = {v.versiculo: v for v in odd_verses}
+        even_map = {v.versiculo: v for v in even_verses}
+        all_nums = sorted(set(odd_map.keys()) | set(even_map.keys()))
+
+        merged: List[BibleVerse] = []
+        for num in all_nums:
+            if num % 2 == 1:
+                verse = odd_map.get(num) or even_map.get(num)
+            else:
+                verse = even_map.get(num) or odd_map.get(num)
+            if verse is not None:
+                merged.append(verse)
+        return merged
+
+    def project_verses(
+        self,
+        verses: List[BibleVerse],
+        role_label: Optional[str] = None,
+    ) -> None:
         """Envia um ou mais versículos bíblicos (intervalo) para a camada sobreposta e salva no histórico."""
         if not verses:
             return
@@ -99,9 +131,14 @@ class BibleService:
         else:
             ref = f"{livro} {first.capitulo}:{first.versiculo}-{last.versiculo}"
 
-        if first.versao_sigla:
-            sigla = first.versao_sigla.strip(" ()")
-            ref += f" ({sigla})"
+        siglas: List[str] = []
+        for v in verses_sorted:
+            if v.versao_sigla:
+                sigla = v.versao_sigla.strip(" ()")
+                if sigla and sigla not in siglas:
+                    siglas.append(sigla)
+        if siglas:
+            ref += f" ({' / '.join(siglas)})"
 
         # Cada versículo começa com o seu número seguido de espaço, sem aspas adicionadas
         corpo_linhas = [f"{v.versiculo} {v.texto.strip()}" for v in verses_sorted]
@@ -112,13 +149,18 @@ class BibleService:
             titulo=ref,
             corpo=corpo,
             referencia_opcional=None,
+            subtitulo_topo=role_label,
         )
         self.projection_service.show_overlay(overlay)
         logger.info("Versículo projetado no overlay: %s", ref)
 
-    def project_verse(self, verse: BibleVerse) -> None:
+    def project_verse(
+        self,
+        verse: BibleVerse,
+        role_label: Optional[str] = None,
+    ) -> None:
         """Envia um versículo bíblico diretamente para a camada sobreposta (overlay) e salva no histórico."""
-        self.project_verses([verse])
+        self.project_verses([verse], role_label=role_label)
 
     def list_history_for_date(self, data: str) -> List[BibleHistoryEntry]:
         """Retorna as leituras registradas no histórico de uma data específica."""

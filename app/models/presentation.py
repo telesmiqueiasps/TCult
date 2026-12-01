@@ -13,6 +13,7 @@ class Slide:
     ordem: int
     imagem_path: str
     titulo_opcional: Optional[str] = None
+    apresentado: bool = False
 
 
 @dataclass

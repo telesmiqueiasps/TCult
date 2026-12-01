@@ -49,11 +49,11 @@ class SlidesPage(QWidget):
         self.pres_service = pres_service
         self.projection_service = projection_service
         self._import_workers: List[PdfImportWorker] = []
-        self._has_initialized = False
 
         self._init_ui()
         self._connect_signals()
         self.refresh_presentations()
+        self._clear_open_presentation()
 
     def _init_ui(self) -> None:
         main_layout = QHBoxLayout(self)
@@ -138,15 +138,55 @@ class SlidesPage(QWidget):
         self.live_preview = LivePreviewPanel(self.projection_service, context_name="slides", parent=self)
         right_layout.addWidget(self.live_preview, stretch=3)
 
-        # Grade de Miniaturas
+        # Grade de Miniaturas + botão discreto de marcar/desmarcar slide apresentado
+        grid_header = QHBoxLayout()
+        grid_header.setContentsMargins(0, 0, 0, 0)
+        grid_header.setSpacing(8)
+
         lbl_grid = QLabel("Miniaturas da Apresentação")
         lbl_grid.setStyleSheet("font-weight: 600; color: #a0a0b8; font-size: 12px;")
-        right_layout.addWidget(lbl_grid)
+        grid_header.addWidget(lbl_grid)
+
+        grid_header.addStretch(1)
+
+        self.btn_toggle_presented = QPushButton("✓ Marcar como apresentado")
+        self.btn_toggle_presented.setProperty("class", "btn-ghost")
+        self.btn_toggle_presented.setToolTip(
+            "Destaca suavemente a miniatura selecionada como já exibida/lida (salvo automaticamente)"
+        )
+        self.btn_toggle_presented.clicked.connect(self._on_toggle_current_slide_presented)
+        self.btn_toggle_presented.setEnabled(False)
+        grid_header.addWidget(self.btn_toggle_presented)
+
+        right_layout.addLayout(grid_header)
+
+        # Barra de progresso discreta durante o carregamento em segundo plano de miniaturas (100+ slides)
+        thumb_load_row = QHBoxLayout()
+        thumb_load_row.setContentsMargins(0, 0, 0, 0)
+        thumb_load_row.setSpacing(8)
+
+        self.lbl_thumb_loading = QLabel("")
+        self.lbl_thumb_loading.setStyleSheet("color: #64748b; font-size: 11px;")
+        self.lbl_thumb_loading.setVisible(False)
+        thumb_load_row.addWidget(self.lbl_thumb_loading)
+
+        self.thumb_loading_bar = QProgressBar()
+        self.thumb_loading_bar.setMaximumHeight(8)
+        self.thumb_loading_bar.setTextVisible(False)
+        self.thumb_loading_bar.setVisible(False)
+        thumb_load_row.addWidget(self.thumb_loading_bar, stretch=1)
+
+        right_layout.addLayout(thumb_load_row)
 
         self.thumbnail_grid = ThumbnailGridWidget()
         self.thumbnail_grid.slide_selected.connect(self._on_thumbnail_selected)
         self.thumbnail_grid.reorder_requested.connect(self._on_slides_reordered)
         self.thumbnail_grid.delete_requested.connect(self._on_slide_deleted)
+        self.thumbnail_grid.presented_toggled.connect(self._on_slide_presented_toggled)
+        self.thumbnail_grid.clear_presented_requested.connect(self._on_clear_presented_marks)
+        self.thumbnail_grid.loading_started.connect(self._on_thumbs_loading_started)
+        self.thumbnail_grid.loading_progress.connect(self._on_thumbs_loading_progress)
+        self.thumbnail_grid.loading_finished.connect(self._on_thumbs_loading_finished)
         right_layout.addWidget(self.thumbnail_grid, stretch=4)
 
         # Barra de Controles de Navegação
@@ -268,12 +308,13 @@ class SlidesPage(QWidget):
                 self.list_pres.setCurrentRow(row)
             else:
                 self._clear_open_presentation()
-        elif not self._has_initialized and self.list_pres.count() > 0:
-            self._has_initialized = True
-            self.list_pres.setCurrentRow(0)
-            self._load_presentation_to_view(presentations[0])
-        elif self.list_pres.count() == 0:
-            self._clear_open_presentation()
+        else:
+            self.list_pres.blockSignals(True)
+            self.list_pres.setCurrentRow(-1)
+            self.list_pres.clearSelection()
+            self.list_pres.blockSignals(False)
+            if self.list_pres.count() == 0 and current_pres_id is not None and not search:
+                self._clear_open_presentation()
 
         self._update_library_marker()
         self._update_buttons_state()
@@ -300,6 +341,7 @@ class SlidesPage(QWidget):
 
         self._update_library_marker()
         self._update_buttons_state()
+        self._update_presented_button()
 
     def _on_search_changed(self, text: str) -> None:
         self.refresh_presentations()
@@ -335,6 +377,7 @@ class SlidesPage(QWidget):
         self.thumbnail_grid.set_slides(full_pres.slides or [], current_index=0)
         self._update_library_marker()
         self._update_buttons_state()
+        self._update_presented_button()
 
     def _on_thumbnail_selected(self, index: int) -> None:
         self.projection_service.goto_slide(index)
@@ -351,10 +394,61 @@ class SlidesPage(QWidget):
             self.pres_service.delete_slide(slide_id, image_path)
             self.refresh_presentations(select_id=pres.id)
 
+    def _update_presented_button(self) -> None:
+        if not hasattr(self, "btn_toggle_presented"):
+            return
+        slide = self.thumbnail_grid.get_current_slide()
+        if slide is None:
+            self.btn_toggle_presented.setEnabled(False)
+            self.btn_toggle_presented.setText("✓ Marcar como apresentado")
+        else:
+            self.btn_toggle_presented.setEnabled(True)
+            if slide.apresentado:
+                self.btn_toggle_presented.setText("Desmarcar apresentado")
+            else:
+                self.btn_toggle_presented.setText("✓ Marcar como apresentado")
+
+    def _on_toggle_current_slide_presented(self) -> None:
+        row = self.thumbnail_grid.list_widget.currentRow()
+        if row >= 0:
+            self.thumbnail_grid.toggle_slide_presented(row)
+            self._update_presented_button()
+
+    def _on_slide_presented_toggled(self, slide_id: int, presented: bool) -> None:
+        self.pres_service.set_slide_presented(slide_id, presented)
+        self._update_presented_button()
+
+    def _on_clear_presented_marks(self) -> None:
+        pres = self.projection_service.current_presentation
+        if pres and pres.id:
+            self.pres_service.clear_presentation_presented(pres.id)
+        self._update_presented_button()
+
+    def _on_thumbs_loading_started(self, total: int) -> None:
+        self.thumb_loading_bar.setMaximum(max(1, total))
+        self.thumb_loading_bar.setValue(0)
+        self.lbl_thumb_loading.setText(f"Carregando miniaturas (0/{total})...")
+        self.lbl_thumb_loading.setVisible(True)
+        self.thumb_loading_bar.setVisible(True)
+
+    def _on_thumbs_loading_progress(self, loaded: int, total: int) -> None:
+        self.thumb_loading_bar.setMaximum(max(1, total))
+        self.thumb_loading_bar.setValue(loaded)
+        self.lbl_thumb_loading.setText(f"Carregando miniaturas ({loaded}/{total})...")
+
+    def _on_thumbs_loading_finished(self) -> None:
+        self.lbl_thumb_loading.setVisible(False)
+        self.thumb_loading_bar.setVisible(False)
+
+    def shutdown(self) -> None:
+        """Encerra workers de miniaturas ao fechar o aplicativo."""
+        self.thumbnail_grid.shutdown()
+
     def _on_service_slide_changed(self, current, nxt, index: int, total: int) -> None:
         """Atualiza miniaturas e barra de controle quando o slide muda no serviço."""
         self.thumbnail_grid.set_current_index(index)
         self.control_bar.update_slide_state(index, total)
+        self._update_presented_button()
 
     def _on_service_state_changed(self, state) -> None:
         """Atualiza overlay, efeitos de tela e botão live."""

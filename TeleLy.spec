@@ -4,9 +4,17 @@ from PyInstaller.utils.hooks import collect_all
 datas = [
     ('resources/bibles_seed.db', 'resources'),
     ('resources/icons', 'resources/icons'),
+    ('resources/templates', 'resources/templates'),
 ]
 binaries = []
-hiddenimports = []
+hiddenimports = [
+    'PySide6.QtMultimedia',
+    'PySide6.QtMultimediaWidgets',
+    'PySide6.QtWebEngineWidgets',
+    'PySide6.QtWebEngineCore',
+    'PySide6.QtWebChannel',
+    'PySide6.QtPositioning',
+]
 tmp_ret = collect_all('PySide6')
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 tmp_ret = collect_all('fitz')

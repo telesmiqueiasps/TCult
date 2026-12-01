@@ -21,6 +21,8 @@ from app.db.repositories.bible_history_repo import BibleHistoryRepository
 from app.services.presentation_service import PresentationService
 from app.services.bible_service import BibleService
 from app.services.song_service import SongService
+from app.services.image_service import ImageService
+from app.services.video_service import VideoService
 from app.services.projection_service import ProjectionService
 from app.services.bible_seed_installer import install_embedded_bibles
 from app.ui.main_window import MainWindow
@@ -87,6 +89,8 @@ def main() -> int:
     pres_service = PresentationService(pres_repo)
     bible_service = BibleService(bible_repo, projection_service, bible_history_repo)
     song_service = SongService(song_repo, projection_service, repertoire_repo)
+    image_service = ImageService()
+    video_service = VideoService(settings_repo=settings_repo)
 
     # 5. Cria Janela Principal do Operador (Abrindo maximizada respeitando barra de tarefas)
     window = MainWindow(
@@ -95,6 +99,8 @@ def main() -> int:
         song_service=song_service,
         projection_service=projection_service,
         settings_repo=settings_repo,
+        image_service=image_service,
+        video_service=video_service,
     )
     window.showMaximized()
 

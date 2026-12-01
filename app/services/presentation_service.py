@@ -51,6 +51,14 @@ class PresentationService:
         """Atualiza a ordenação dos slides."""
         self.repo.reorder_slides(pres_id, slide_ids_in_order)
 
+    def set_slide_presented(self, slide_id: int, presented: bool) -> None:
+        """Marca ou desmarca um slide como já apresentado/exibido."""
+        self.repo.set_slide_presented(slide_id, presented)
+
+    def clear_presentation_presented(self, pres_id: int) -> None:
+        """Limpa todas as marcações de 'já apresentado' da apresentação."""
+        self.repo.clear_presentation_presented(pres_id)
+
     def delete_slide(self, slide_id: int, image_path: Optional[str] = None) -> None:
         """Remove um slide individual e seu arquivo de imagem caso exista."""
         if image_path:

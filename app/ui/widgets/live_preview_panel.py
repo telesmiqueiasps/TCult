@@ -31,6 +31,7 @@ class LiveScreenCanvas(QWidget):
         # Estado para Live Stream
         self._state: Optional[ProjectionState] = None
         self._base_pixmap: Optional[QPixmap] = None
+        self._video_frame: Optional[object] = None
 
         # Estado para Próximo Card / Versículo
         self._next_pixmap: Optional[QPixmap] = None
@@ -39,9 +40,15 @@ class LiveScreenCanvas(QWidget):
         self._next_accent: QColor = QColor(61, 90, 254)
         self._empty_message: str = "Nenhum próximo item"
 
-    def set_live_state(self, state: ProjectionState, base_pixmap: Optional[QPixmap]) -> None:
+    def set_live_state(self, state: ProjectionState, base_pixmap: Optional[QPixmap], video_frame: Optional[object] = None) -> None:
         self._state = state
         self._base_pixmap = base_pixmap
+        if video_frame is not None or not (state.has_overlay and state.overlay and state.overlay.tipo.value == "video"):
+            self._video_frame = video_frame
+        self.update()
+
+    def set_video_frame(self, video_frame: Optional[object]) -> None:
+        self._video_frame = video_frame
         self.update()
 
     def set_next_slide_pixmap(self, pixmap: Optional[QPixmap]) -> None:
@@ -70,7 +77,15 @@ class LiveScreenCanvas(QWidget):
 
         if self.is_live_stream:
             if self._state:
-                render_projection_frame(painter, w, h, self._state, self._base_pixmap, is_preview=True)
+                render_projection_frame(
+                    painter,
+                    w,
+                    h,
+                    self._state,
+                    self._base_pixmap,
+                    is_preview=True,
+                    video_frame=self._video_frame,
+                )
             else:
                 painter.fillRect(0, 0, w, h, QColor(10, 10, 14))
         else:
@@ -171,7 +186,11 @@ class LivePreviewPanel(QWidget):
 
     def _connect_service(self) -> None:
         self.projection_service.state_changed.connect(self._on_state_changed)
+        self.projection_service.video_frame_updated.connect(self._on_video_frame_updated)
         self._on_state_changed(self.projection_service.get_state())
+
+    def _on_video_frame_updated(self, frame) -> None:
+        self.canvas_live.set_video_frame(frame)
 
     def _on_state_changed(self, state: ProjectionState) -> None:
         """Sincroniza o painel 'Em transmissão agora' com o telão."""
@@ -181,7 +200,7 @@ class LivePreviewPanel(QWidget):
             if p.exists():
                 pixmap = QPixmap(str(p))
 
-        self.canvas_live.set_live_state(state, pixmap)
+        self.canvas_live.set_live_state(state, pixmap, video_frame=self.projection_service.current_video_frame)
 
         # Atualiza a legenda de status
         if state.is_blackout:
@@ -197,7 +216,10 @@ class LivePreviewPanel(QWidget):
 
         # Se for contexto de slides, sincroniza automaticamente o próximo slide
         if self.context_name == "slides":
-            if state.next_slide and state.next_slide.imagem_path:
+            if state.total_slides == 0 or state.current_slide is None:
+                self.canvas_next.clear_next("Nenhum próximo item")
+                self.lbl_next_info.setText("—")
+            elif state.next_slide and state.next_slide.imagem_path:
                 p_next = Path(state.next_slide.imagem_path)
                 if p_next.exists():
                     self.canvas_next.set_next_slide_pixmap(QPixmap(str(p_next)))
@@ -208,6 +230,9 @@ class LivePreviewPanel(QWidget):
             else:
                 self.canvas_next.clear_next("Fim da apresentação")
                 self.lbl_next_info.setText("Fim da apresentação")
+        else:
+            # Garante repintura do card "Próximo" ao mudar fundo/cor do texto
+            self.canvas_next.update()
 
     # Métodos para contextos de Músicas e Bíblia
     def set_next_card(self, title: str, body: str, accent: QColor, info: str = "") -> None:

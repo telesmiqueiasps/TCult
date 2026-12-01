@@ -256,3 +256,106 @@ def test_tab_bar_inverted_colors_and_compact_sizes(env):
         assert "padding: 4px 12px;" in qss
         assert "background-color: #172554;" in qss
         assert "background-color: #2563eb;" in qss
+
+
+def test_mark_slide_as_presented_persists_and_highlights_thumbnail(env, tmp_path):
+    """Testa marcar/desmarcar slide como apresentado na grade e persistência no SQLite."""
+    from app.ui.widgets.thumbnail_grid import PRESENTED_SLIDE_BG_COLOR
+
+    _, pres_repo, proj_service, pres_service = env
+
+    s1 = tmp_path / "cat1.jpg"
+    s2 = tmp_path / "cat2.jpg"
+    s1.write_text("1", encoding="utf-8")
+    s2.write_text("2", encoding="utf-8")
+
+    pres_id = pres_repo.create("Breve Catecismo", str(tmp_path / "catecismo.pdf"), 2)
+    pres_repo.add_slides([
+        Slide(id=None, apresentacao_id=pres_id, ordem=1, imagem_path=str(s1)),
+        Slide(id=None, apresentacao_id=pres_id, ordem=2, imagem_path=str(s2)),
+    ])
+
+    page = SlidesPage(pres_service, proj_service)
+    page.refresh_presentations(select_id=pres_id)
+
+    # Por padrão nenhum slide está marcado
+    item0 = page.thumbnail_grid.list_widget.item(0)
+    assert item0.text() == "Slide 1"
+    assert item0.background().style() == Qt.NoBrush
+    assert page.btn_toggle_presented.isEnabled() is True
+
+    # Marca o Slide 1 como apresentado
+    page.btn_toggle_presented.click()
+    assert item0.text() == "✓ Slide 1"
+    assert item0.background().color() == PRESENTED_SLIDE_BG_COLOR
+    assert page.btn_toggle_presented.text() == "Desmarcar apresentado"
+
+    # Valida persistência no SQLite ao reabrir a apresentação em outra sessão
+    reloaded = pres_service.get_presentation(pres_id)
+    assert reloaded is not None
+    assert reloaded.slides[0].apresentado is True
+    assert reloaded.slides[1].apresentado is False
+
+    # Reabre em uma nova instância de SlidesPage -> marcação aparece automaticamente
+    page2 = SlidesPage(pres_service, ProjectionService())
+    page2.refresh_presentations(select_id=pres_id)
+    assert page2.thumbnail_grid.list_widget.item(0).text() == "✓ Slide 1"
+    assert page2.thumbnail_grid.list_widget.item(0).background().color() == PRESENTED_SLIDE_BG_COLOR
+    assert page2.thumbnail_grid.list_widget.item(1).text() == "Slide 2"
+
+    # Desmarca e valida persistência
+    page2.btn_toggle_presented.click()
+    assert page2.thumbnail_grid.list_widget.item(0).text() == "Slide 1"
+    assert pres_service.get_presentation(pres_id).slides[0].apresentado is False
+
+
+def test_async_thumbnail_loading_progress_bar_and_disk_cache(env, tmp_path):
+    """Testa carregamento assíncrono das miniaturas, barra de progresso e cache em disco."""
+    from PySide6.QtCore import QThreadPool
+    from PySide6.QtGui import QImage, QColor
+    from PySide6.QtWidgets import QApplication
+
+    _, pres_repo, proj_service, pres_service = env
+
+    slide_files = []
+    for idx in range(1, 9):
+        p = tmp_path / f"slide_{idx:03d}.png"
+        img = QImage(640, 360, QImage.Format_RGB32)
+        img.fill(QColor(30 + idx * 15, 80, 140))
+        assert img.save(str(p), "PNG")
+        slide_files.append(p)
+
+    pres_id = pres_repo.create("Apresentação Grande", str(tmp_path / "grande.pdf"), len(slide_files))
+    pres_repo.add_slides([
+        Slide(id=None, apresentacao_id=pres_id, ordem=i + 1, imagem_path=str(p))
+        for i, p in enumerate(slide_files)
+    ])
+
+    page = SlidesPage(pres_service, proj_service)
+    started_totals = []
+    finished_count = []
+    page.thumbnail_grid.loading_started.connect(lambda total: started_totals.append(total))
+    page.thumbnail_grid.loading_finished.connect(lambda: finished_count.append(True))
+
+    page.refresh_presentations(select_id=pres_id)
+
+    # Itens são populados instantaneamente na grade e a barra de progresso inicia visível
+    assert page.thumbnail_grid.list_widget.count() == len(slide_files)
+    assert started_totals == [len(slide_files)]
+    assert page.thumb_loading_bar.isHidden() is False
+    assert page.lbl_thumb_loading.isHidden() is False
+
+    # Aguarda o worker terminar e processa os eventos da UI
+    assert page.thumbnail_grid.wait_for_loading(5.0)
+    QApplication.processEvents()
+
+    assert finished_count == [True]
+    assert page.thumb_loading_bar.isHidden() is True
+    assert page.lbl_thumb_loading.isHidden() is True
+
+    # Cache de miniatura (.thumb_*.jpg) foi criado ao lado de cada slide
+    for p in slide_files:
+        thumb_cache = p.parent / f".thumb_{p.stem}.jpg"
+        assert thumb_cache.is_file()
+
+    page.shutdown()

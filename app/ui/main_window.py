@@ -29,13 +29,18 @@ from app.core.paths import get_icon_path
 from app.db.repositories.settings_repo import SettingsRepository
 from app.models.projection import OverlayContent, OverlayType
 from app.services.bible_service import BibleService
+from app.services.image_service import ImageService
 from app.services.presentation_service import PresentationService
 from app.services.projection_service import ProjectionService
 from app.services.song_service import SongService
+from app.services.video_player_controller import VideoPlaybackController
+from app.services.video_service import VideoService
 from app.ui.pages.bible_page import BiblePage
+from app.ui.pages.images_page import ImagesPage
 from app.ui.pages.settings_page import SettingsPage
 from app.ui.pages.slides_page import SlidesPage
 from app.ui.pages.songs_page import SongsPage
+from app.ui.pages.videos_page import VideosPage
 from app.ui.projection_window import ProjectionWindow, ProjectionMirrorWindow
 from app.ui.styles import get_theme_qss
 
@@ -74,6 +79,8 @@ class MainWindow(QMainWindow):
         song_service: SongService,
         projection_service: ProjectionService,
         settings_repo: SettingsRepository,
+        image_service: Optional[ImageService] = None,
+        video_service: Optional[VideoService] = None,
         parent: Optional[QWidget] = None,
     ):
         super().__init__(parent)
@@ -82,6 +89,13 @@ class MainWindow(QMainWindow):
         self.song_service = song_service
         self.projection_service = projection_service
         self.settings_repo = settings_repo
+        self.image_service = image_service or ImageService()
+        self.video_service = video_service or VideoService(settings_repo=self.settings_repo)
+        self.video_controller = VideoPlaybackController(
+            self.projection_service,
+            settings_repo=self.settings_repo,
+            parent=self,
+        )
 
         self.projection_window: Optional[ProjectionWindow] = None
         self.mirror_window: Optional[ProjectionMirrorWindow] = None
@@ -215,6 +229,19 @@ class MainWindow(QMainWindow):
             settings_repo=self.settings_repo,
             parent=self,
         )
+        self.page_images = ImagesPage(
+            self.image_service,
+            self.projection_service,
+            settings_repo=self.settings_repo,
+            parent=self,
+        )
+        self.page_videos = VideosPage(
+            self.video_service,
+            self.video_controller,
+            self.projection_service,
+            settings_repo=self.settings_repo,
+            parent=self,
+        )
         self.page_settings = SettingsPage(
             self.settings_repo,
             bible_repo=self.bible_service.repo,
@@ -222,8 +249,10 @@ class MainWindow(QMainWindow):
             parent=self,
         )
         self.page_settings.theme_changed.connect(self.apply_theme)
+        self.page_settings.audio_device_changed.connect(self.video_controller.set_audio_device)
 
         # Adiciona abas tolerante a arquivos ausentes
+        # Ordem: Apresentações, Bíblia, Músicas, Imagens, Vídeos, Configurações
         slide_icon = get_icon_path("slide.png")
         if slide_icon and slide_icon.exists():
             self.tabs.addTab(self.page_slides, QIcon(str(slide_icon)), "Apresentações / Slides")
@@ -238,9 +267,21 @@ class MainWindow(QMainWindow):
 
         song_icon = get_icon_path("musicas.png")
         if song_icon and song_icon.exists():
-            self.tabs.addTab(self.page_songs, QIcon(str(song_icon)), "Músicas & Louvores")
+            self.tabs.addTab(self.page_songs, QIcon(str(song_icon)), "Músicas")
         else:
-            self.tabs.addTab(self.page_songs, "Músicas & Louvores")
+            self.tabs.addTab(self.page_songs, "Músicas")
+
+        image_icon = get_icon_path("imagem.png")
+        if image_icon and image_icon.exists():
+            self.tabs.addTab(self.page_images, QIcon(str(image_icon)), "Imagens")
+        else:
+            self.tabs.addTab(self.page_images, "Imagens")
+
+        video_icon = get_icon_path("video.png")
+        if video_icon and video_icon.exists():
+            self.tabs.addTab(self.page_videos, QIcon(str(video_icon)), "Vídeos")
+        else:
+            self.tabs.addTab(self.page_videos, "Vídeos")
 
         config_icon = get_icon_path("config.png")
         if config_icon and config_icon.exists():
@@ -273,7 +314,7 @@ class MainWindow(QMainWindow):
 
         # Avançar contextual (Setas / Espaço)
         QShortcut(QKeySequence(Qt.Key_Right), self, self._on_navigate_forward)
-        QShortcut(QKeySequence(Qt.Key_Space), self, self._on_navigate_forward)
+        QShortcut(QKeySequence(Qt.Key_Space), self, self._on_space_pressed)
 
         # Voltar contextual (Seta Esquerda)
         QShortcut(QKeySequence(Qt.Key_Left), self, self._on_navigate_backward)
@@ -340,6 +381,15 @@ class MainWindow(QMainWindow):
             return
         self.projection_service.handle_escape()
 
+    def _on_space_pressed(self) -> None:
+        """Espaço: Play/Pause na aba Vídeos; nos demais contextos, avança slide/versículo/estrofe."""
+        if self._is_text_input_focused():
+            return
+        if self.tabs.currentWidget() == self.page_videos:
+            self.page_videos.toggle_play_pause_shortcut()
+            return
+        self._on_navigate_forward()
+
     def _on_navigate_forward(self) -> None:
         """Navega para frente respeitando o contexto da aba e overlay ativos."""
         if self._is_text_input_focused():
@@ -347,6 +397,12 @@ class MainWindow(QMainWindow):
 
         current_tab_widget = self.tabs.currentWidget()
         overlay = self.projection_service.overlay
+
+        # Se estiver na aba Imagens e houver overlay de imagem ativo
+        if current_tab_widget == self.page_images and overlay and overlay.tipo == OverlayType.IMAGE:
+            handled = self.page_images.navigate_image(+1)
+            if handled:
+                return
 
         # Se estiver na aba Músicas e houver overlay de música ativo
         if current_tab_widget == self.page_songs and overlay and overlay.tipo == OverlayType.SONG:
@@ -370,6 +426,12 @@ class MainWindow(QMainWindow):
 
         current_tab_widget = self.tabs.currentWidget()
         overlay = self.projection_service.overlay
+
+        # Se estiver na aba Imagens e houver overlay de imagem ativo
+        if current_tab_widget == self.page_images and overlay and overlay.tipo == OverlayType.IMAGE:
+            handled = self.page_images.navigate_image(-1)
+            if handled:
+                return
 
         # Se estiver na aba Músicas e houver overlay de música ativo
         if current_tab_widget == self.page_songs and overlay and overlay.tipo == OverlayType.SONG:
@@ -504,6 +566,11 @@ class MainWindow(QMainWindow):
             if result == "cancel":
                 event.ignore()
                 return
+
+        if hasattr(self, "page_slides"):
+            self.page_slides.shutdown()
+        if hasattr(self, "page_videos"):
+            self.page_videos.shutdown()
 
         if self.projection_window:
             self.projection_window.close()

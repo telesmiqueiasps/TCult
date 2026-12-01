@@ -129,6 +129,28 @@ class SongRepository:
                 for r in cursor.fetchall()
             ]
 
+    def find_by_title_and_author(self, titulo: str, autor: Optional[str] = None) -> Optional[Song]:
+        """Localiza uma música existente pelo mesmo título e autor (case-insensitive)."""
+        norm_title = titulo.strip().casefold()
+        norm_author = (autor or "").strip().casefold()
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT * FROM musicas;")
+            for row in cursor.fetchall():
+                r_title = (row["titulo"] or "").strip().casefold()
+                r_author = (row["autor"] or "").strip().casefold()
+                if r_title == norm_title and r_author == norm_author:
+                    song = Song(
+                        id=row["id"],
+                        titulo=row["titulo"],
+                        autor=row["autor"],
+                        tom_opcional=row["tom_opcional"],
+                        criado_em=row["criado_em"],
+                    )
+                    song.estrofes = self.get_stanzas(row["id"])
+                    return song
+        return None
+
     def delete(self, song_id: int) -> None:
         """Remove a música e garante exclusão em cascata em repertórios e estrofes."""
         with get_connection() as conn:
