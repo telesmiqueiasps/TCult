@@ -49,6 +49,7 @@ class SlidesPage(QWidget):
         self.pres_service = pres_service
         self.projection_service = projection_service
         self._import_workers: List[PdfImportWorker] = []
+        self._has_initialized = False
 
         self._init_ui()
         self._connect_signals()
@@ -102,15 +103,28 @@ class SlidesPage(QWidget):
         self.list_pres.setContextMenuPolicy(Qt.CustomContextMenu)
         self.list_pres.customContextMenuRequested.connect(self._show_pres_context_menu)
         self.list_pres.itemClicked.connect(self._on_pres_selected)
+        self.list_pres.itemDoubleClicked.connect(self._on_pres_double_clicked)
+        self.list_pres.itemSelectionChanged.connect(self._update_buttons_state)
         self.list_pres.installEventFilter(self)
         left_layout.addWidget(self.list_pres, stretch=1)
 
-        # Botão Remover Apresentação (Vermelho/Perigo)
-        self.btn_delete_pres = QPushButton("Remover Apresentação")
+        # Botões de Ação da Apresentação: Fechar e Excluir
+        btn_box = QHBoxLayout()
+        btn_box.setSpacing(6)
+
+        self.btn_close_pres = QPushButton("Fechar Apresentação")
+        self.btn_close_pres.setProperty("class", "btn-warning")
+        self.btn_close_pres.setToolTip("Tira as miniaturas da grade e a apresentação da projeção. Ela continua no catálogo.")
+        self.btn_close_pres.clicked.connect(self._on_close_presentation_clicked)
+        btn_box.addWidget(self.btn_close_pres)
+
+        self.btn_delete_pres = QPushButton("Excluir do Catálogo")
         self.btn_delete_pres.setProperty("class", "btn-danger")
-        self.btn_delete_pres.setToolTip("Exclui a apresentação selecionada da biblioteca (Delete)")
+        self.btn_delete_pres.setToolTip("Exclui a apresentação selecionada do catálogo (Delete)")
         self.btn_delete_pres.clicked.connect(self._on_delete_presentation_clicked)
-        left_layout.addWidget(self.btn_delete_pres)
+        btn_box.addWidget(self.btn_delete_pres)
+
+        left_layout.addLayout(btn_box)
 
         splitter.addWidget(left_panel)
 
@@ -166,7 +180,45 @@ class SlidesPage(QWidget):
             if event.key() == Qt.Key_Delete:
                 self._on_delete_presentation_clicked()
                 return True
+            if event.key() in (Qt.Key_Return, Qt.Key_Enter):
+                item = self.list_pres.currentItem()
+                if item:
+                    pres: Presentation = item.data(Qt.UserRole)
+                    if pres:
+                        self._load_presentation_to_view(pres)
+                        return True
         return super().eventFilter(obj, event)
+
+    def _update_library_marker(self) -> None:
+        """Destaca discretamente na biblioteca qual apresentação está aberta no momento."""
+        current_pres = self.projection_service.current_presentation
+        current_id = current_pres.id if current_pres else None
+
+        for i in range(self.list_pres.count()):
+            item = self.list_pres.item(i)
+            pres: Presentation = item.data(Qt.UserRole)
+            if not pres:
+                continue
+            is_open = (current_id is not None and pres.id == current_id)
+            prefix = "▶ " if is_open else ""
+            item.setText(f"{prefix}{pres.nome}\n({pres.total_slides} slides)")
+            font = item.font()
+            font.setBold(is_open)
+            item.setFont(font)
+            if is_open:
+                item.setToolTip(f"{pres.nome} (Aberta no momento)")
+            else:
+                item.setToolTip(pres.nome)
+
+    def _update_buttons_state(self) -> None:
+        """Atualiza a ativação dos botões Fechar e Excluir."""
+        has_open = self.projection_service.current_presentation is not None
+        if hasattr(self, "btn_close_pres"):
+            self.btn_close_pres.setEnabled(has_open)
+
+        has_selected = self.list_pres.currentItem() is not None
+        if hasattr(self, "btn_delete_pres"):
+            self.btn_delete_pres.setEnabled(has_selected)
 
     def refresh_presentations(
         self,
@@ -180,30 +232,51 @@ class SlidesPage(QWidget):
         self.list_pres.clear()
         target_row = -1
 
+        current_pres_id = (
+            self.projection_service.current_presentation.id
+            if self.projection_service.current_presentation
+            else None
+        )
+
         for idx, pres in enumerate(presentations):
             item = QListWidgetItem()
-            item.setText(f"{pres.nome}\n({pres.total_slides} slides)")
+            is_open = (current_pres_id is not None and pres.id == current_pres_id)
+            prefix = "▶ " if is_open else ""
+            item.setText(f"{prefix}{pres.nome}\n({pres.total_slides} slides)")
+            font = item.font()
+            font.setBold(is_open)
+            item.setFont(font)
+            if is_open:
+                item.setToolTip(f"{pres.nome} (Aberta no momento)")
+            else:
+                item.setToolTip(pres.nome)
             item.setData(Qt.UserRole, pres)
             self.list_pres.addItem(item)
 
             if select_id and pres.id == select_id:
                 target_row = idx
+            elif select_id is None and is_open:
+                target_row = idx
 
         if target_row >= 0:
             self.list_pres.setCurrentRow(target_row)
-            self._load_presentation_to_view(presentations[target_row])
+            if select_id:
+                self._load_presentation_to_view(presentations[target_row])
         elif prefer_row is not None:
             if self.list_pres.count() > 0:
                 row = max(0, min(prefer_row, self.list_pres.count() - 1))
                 self.list_pres.setCurrentRow(row)
-                self._load_presentation_to_view(presentations[row])
             else:
                 self._clear_open_presentation()
-        elif self.list_pres.count() > 0 and self.list_pres.currentRow() == -1:
+        elif not self._has_initialized and self.list_pres.count() > 0:
+            self._has_initialized = True
             self.list_pres.setCurrentRow(0)
             self._load_presentation_to_view(presentations[0])
         elif self.list_pres.count() == 0:
             self._clear_open_presentation()
+
+        self._update_library_marker()
+        self._update_buttons_state()
 
     def _clear_open_presentation(self) -> None:
         """Limpa a interface quando nenhuma apresentação estiver carregada."""
@@ -213,15 +286,44 @@ class SlidesPage(QWidget):
         if hasattr(self, "live_preview"):
             self.live_preview.canvas_live.set_live_state(self.projection_service.get_state(), None)
             self.live_preview.canvas_next.clear_next("Nenhum próximo item")
-            self.live_preview.lbl_live_info.setText("Nenhum slide / Fundo preto")
+            if self.projection_service.has_overlay:
+                self.live_preview.lbl_live_info.setText("Overlay ativo (sem slide base)")
+            else:
+                self.live_preview.lbl_live_info.setText("Nenhum slide / Fundo preto")
             self.live_preview.lbl_next_info.setText("—")
+
+        # Tira a seleção da lista da biblioteca para que clicar nela de novo a abra novamente
+        self.list_pres.blockSignals(True)
+        self.list_pres.setCurrentRow(-1)
+        self.list_pres.clearSelection()
+        self.list_pres.blockSignals(False)
+
+        self._update_library_marker()
+        self._update_buttons_state()
 
     def _on_search_changed(self, text: str) -> None:
         self.refresh_presentations()
 
     def _on_pres_selected(self, item: QListWidgetItem) -> None:
+        if not item:
+            return
         pres: Presentation = item.data(Qt.UserRole)
+        if not pres:
+            return
+        if (
+            self.projection_service.current_presentation
+            and self.projection_service.current_presentation.id == pres.id
+        ):
+            self._update_buttons_state()
+            return
         self._load_presentation_to_view(pres)
+
+    def _on_pres_double_clicked(self, item: QListWidgetItem) -> None:
+        if not item:
+            return
+        pres: Presentation = item.data(Qt.UserRole)
+        if pres:
+            self._load_presentation_to_view(pres)
 
     def _load_presentation_to_view(self, pres: Presentation) -> None:
         """Carrega a apresentação no projection_service e atualiza as miniaturas."""
@@ -231,6 +333,8 @@ class SlidesPage(QWidget):
 
         self.projection_service.load_presentation(full_pres, start_index=0)
         self.thumbnail_grid.set_slides(full_pres.slides or [], current_index=0)
+        self._update_library_marker()
+        self._update_buttons_state()
 
     def _on_thumbnail_selected(self, index: int) -> None:
         self.projection_service.goto_slide(index)
@@ -316,19 +420,33 @@ class SlidesPage(QWidget):
         QMessageBox.critical(self, "Erro ao Importar PDF", error_message)
         self._process_next_in_queue()
 
-    # ---------------- MENU DE CONTEXTO E EXCLUSÃO DA APRESENTAÇÃO ----------------
+    # ---------------- MENU DE CONTEXTO, FECHAMENTO E EXCLUSÃO ----------------
     def _show_pres_context_menu(self, pos) -> None:
         item = self.list_pres.itemAt(pos)
         if not item:
             return
 
         pres: Presentation = item.data(Qt.UserRole)
+        is_open = (
+            self.projection_service.current_presentation is not None
+            and self.projection_service.current_presentation.id == pres.id
+        )
+
         menu = QMenu(self)
+        action_open = menu.addAction("📂 Abrir")
+        action_close = menu.addAction("⏹️ Fechar Apresentação")
+        action_close.setEnabled(is_open)
         action_rename = menu.addAction("✏️ Renomear")
-        action_delete = menu.addAction("🗑️ Remover Apresentação")
+        menu.addSeparator()
+        action_delete = menu.addAction("🗑️ Excluir do Catálogo")
 
         selected = menu.exec(self.list_pres.mapToGlobal(pos))
-        if selected == action_rename:
+        if selected == action_open:
+            self.list_pres.setCurrentItem(item)
+            self._load_presentation_to_view(pres)
+        elif selected == action_close:
+            self._on_close_presentation_clicked()
+        elif selected == action_rename:
             new_name, ok = QInputDialog.getText(
                 self,
                 "Renomear Apresentação",
@@ -339,10 +457,40 @@ class SlidesPage(QWidget):
                 self.pres_service.rename_presentation(pres.id, new_name.strip())
                 self.refresh_presentations(select_id=pres.id)
         elif selected == action_delete:
+            self.list_pres.setCurrentItem(item)
             self._on_delete_presentation_clicked()
 
+    def _on_close_presentation_clicked(self) -> bool:
+        """Fecha a apresentação aberta atualmente sem apagá-la do catálogo.
+        
+        Regras de projeção:
+        - Se a apresentação estiver ao vivo e NÃO houver overlay: pergunta antes se deseja
+          fechar e encerrar a projeção. Se confirmado, encerra a projeção por completo.
+        - Se houver overlay ativo: mantém o overlay no telão, descarrega apenas o slide de
+          base e altera a origem para 'overlay' (permitindo que o próximo ESC encerre a projeção).
+        Retorna True se foi fechada com sucesso, ou False se o usuário cancelou.
+        """
+        pres = self.projection_service.current_presentation
+        if not pres:
+            return True
+
+        # Se estiver ao vivo no telão e sem overlay ativo, pede confirmação
+        if self.projection_service.is_live and not self.projection_service.has_overlay:
+            reply = QMessageBox.question(
+                self,
+                "Fechar Apresentação",
+                "Esta apresentação está sendo projetada. Fechar e encerrar a projeção?",
+                QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No,
+            )
+            if reply != QMessageBox.Yes:
+                return False
+
+        self._clear_open_presentation()
+        return True
+
     def _on_delete_presentation_clicked(self) -> None:
-        """Remove a apresentação selecionada da biblioteca e do disco."""
+        """Exclui a apresentação selecionada do catálogo, banco e disco (mantendo o PDF original)."""
         item = self.list_pres.currentItem()
         if not item:
             return
@@ -356,25 +504,17 @@ class SlidesPage(QWidget):
             and self.projection_service.current_presentation.id == pres.id
         )
 
-        # 1. Se estiver sendo projetada ao vivo no telão, avisa/pergunta se para a projeção
-        if is_current and self.projection_service.is_live:
-            reply_proj = QMessageBox.question(
-                self,
-                "Apresentação em Projeção",
-                f"A apresentação '{pres.nome}' está em exibição no telão agora.\n\n"
-                "Deseja parar a projeção e remover a apresentação?",
-                QMessageBox.Yes | QMessageBox.No,
-                QMessageBox.No,
-            )
-            if reply_proj != QMessageBox.Yes:
+        # Se a apresentação a excluir estiver aberta ou sendo projetada, executar antes o fluxo de fechar
+        if is_current:
+            closed = self._on_close_presentation_clicked()
+            if not closed:
                 return
-            self.projection_service.set_live(False, source="none")
 
-        # 2. Confirmação do usuário deixando claro que o PDF original não é apagado
+        # Confirmação de exclusão do catálogo
         reply = QMessageBox.question(
             self,
-            "Remover Apresentação",
-            f"Deseja realmente remover '{pres.nome}' e todos os seus slides?\n\n"
+            "Excluir do Catálogo",
+            f"Deseja realmente excluir '{pres.nome}' do catálogo?\n\n"
             "Todos os slides e imagens em cache no TeleLy serão excluídos.\n"
             "O arquivo PDF original no seu computador NÃO será apagado.",
             QMessageBox.Yes | QMessageBox.No,
@@ -385,12 +525,8 @@ class SlidesPage(QWidget):
 
         current_row = self.list_pres.currentRow()
 
-        # 3. Exclui no serviço (banco de dados e cache em disco)
+        # Exclui registro no banco e cache em disco
         self.pres_service.delete_presentation(pres.id)
 
-        # 4. Se era a apresentação aberta, limpa estado na tela
-        if is_current:
-            self._clear_open_presentation()
-
-        # 5. Atualiza biblioteca e seleciona apresentação vizinha se houver
+        # Atualiza biblioteca
         self.refresh_presentations(prefer_row=current_row)

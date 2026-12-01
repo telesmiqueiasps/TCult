@@ -194,9 +194,9 @@ class MainWindow(QMainWindow):
 
         root_layout.addLayout(top_bar)
 
-        # Abas de Navegação Principal com Ícones (~22px)
+        # Abas de Navegação Principal com Ícones (~16px) e barra compacta
         self.tabs = QTabWidget()
-        self.tabs.setIconSize(QSize(22, 22))
+        self.tabs.setIconSize(QSize(16, 16))
 
         self.page_slides = SlidesPage(
             self.pres_service,
@@ -415,7 +415,10 @@ class MainWindow(QMainWindow):
 
     def _open_test_mirror_window(self) -> None:
         if self.mirror_window is None:
-            self.mirror_window = ProjectionMirrorWindow(self.projection_service)
+            self.mirror_window = ProjectionMirrorWindow(
+                self.projection_service,
+                settings_repo=self.settings_repo,
+            )
         self.mirror_window.show()
         self.mirror_window.raise_()
         self.mirror_window.activateWindow()
@@ -473,8 +476,8 @@ class MainWindow(QMainWindow):
         """Ativa um versículo de teste em overlay para comprovar o comportamento das camadas."""
         overlay = OverlayContent(
             tipo=OverlayType.BIBLE,
-            titulo="SALMOS 23:1",
-            corpo='"O SENHOR é o meu pastor; nada me faltará."',
+            titulo="SALMOS 23:1 (ARA)",
+            corpo="1 O SENHOR é o meu pastor; nada me faltará.",
             referencia_opcional="ARA",
         )
         self.projection_service.show_overlay(overlay)

@@ -59,25 +59,31 @@ class BibleService:
         """Retorna um versículo específico."""
         return self.repo.get_single_verse(livro_id, capitulo, versiculo)
 
-    def project_verse(self, verse: BibleVerse) -> None:
-        """Envia um versículo bíblico diretamente para a camada sobreposta (overlay) e salva no histórico."""
-        # 1. Registra no histórico do dia sem duplicação de livro/capítulo
+    def project_verses(self, verses: List[BibleVerse]) -> None:
+        """Envia um ou mais versículos bíblicos (intervalo) para a camada sobreposta e salva no histórico."""
+        if not verses:
+            return
+
+        verses_sorted = sorted(verses, key=lambda v: v.versiculo)
+        first = verses_sorted[0]
+        last = verses_sorted[-1]
+
+        # 1. Registra no histórico do dia
         hoje = datetime.date.today().isoformat()
         try:
-            # Encontra versao_id se não estiver no objeto verse
             versao_id = 1
-            if verse.versao_sigla:
-                v = self.get_version_by_sigla(verse.versao_sigla)
+            if first.versao_sigla:
+                v = self.get_version_by_sigla(first.versao_sigla)
                 if v and v.id:
                     versao_id = v.id
 
             self.history_repo.record_projection(
                 data=hoje,
                 versao_id=versao_id,
-                livro_id=verse.livro_id,
-                capitulo=verse.capitulo,
-                versiculo_inicio=verse.versiculo,
-                versiculo_fim=verse.versiculo,
+                livro_id=first.livro_id,
+                capitulo=first.capitulo,
+                versiculo_inicio=first.versiculo,
+                versiculo_fim=last.versiculo,
             )
         except Exception as e:
             logger.warning("Falha ao registrar leitura no histórico bíblico: %s", e)
@@ -87,18 +93,32 @@ class BibleService:
             logger.warning("ProjectionService não configurado no BibleService.")
             return
 
-        ref = f"{verse.livro_nome or 'Bíblia'} {verse.capitulo}:{verse.versiculo}"
-        if verse.versao_sigla:
-            ref += f" ({verse.versao_sigla})"
+        livro = first.livro_nome or "Bíblia"
+        if first.versiculo == last.versiculo:
+            ref = f"{livro} {first.capitulo}:{first.versiculo}"
+        else:
+            ref = f"{livro} {first.capitulo}:{first.versiculo}-{last.versiculo}"
+
+        if first.versao_sigla:
+            sigla = first.versao_sigla.strip(" ()")
+            ref += f" ({sigla})"
+
+        # Cada versículo começa com o seu número seguido de espaço, sem aspas adicionadas
+        corpo_linhas = [f"{v.versiculo} {v.texto.strip()}" for v in verses_sorted]
+        corpo = "\n".join(corpo_linhas)
 
         overlay = OverlayContent(
             tipo=OverlayType.BIBLE,
             titulo=ref,
-            corpo=f'"{verse.texto}"',
-            referencia_opcional=verse.versao_sigla,
+            corpo=corpo,
+            referencia_opcional=None,
         )
         self.projection_service.show_overlay(overlay)
         logger.info("Versículo projetado no overlay: %s", ref)
+
+    def project_verse(self, verse: BibleVerse) -> None:
+        """Envia um versículo bíblico diretamente para a camada sobreposta (overlay) e salva no histórico."""
+        self.project_verses([verse])
 
     def list_history_for_date(self, data: str) -> List[BibleHistoryEntry]:
         """Retorna as leituras registradas no histórico de uma data específica."""

@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QFileDialog,
     QSizePolicy,
+    QAbstractItemView,
 )
 
 from app.core.constants import (
@@ -412,6 +413,7 @@ class BiblePage(QWidget):
         l_verses.addWidget(self.lbl_verses_title)
 
         self.list_verses = VerseListWidget()
+        self.list_verses.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.list_verses.setWordWrap(True)
         self.list_verses.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.list_verses.setStyleSheet("""
@@ -529,6 +531,9 @@ class BiblePage(QWidget):
         versions = self.bible_service.list_versions()
         for v in versions:
             self.combo_version.addItem(f"{v.nome} ({v.sigla})", v)
+        if self.combo_version.count() > 0:
+            self.combo_version.setCurrentIndex(0)
+            self._on_version_changed()
 
     def _on_version_changed(self) -> None:
         self._current_version = self.combo_version.currentData()
@@ -674,6 +679,15 @@ class BiblePage(QWidget):
         self._on_project_verse()
 
     def _on_project_verse(self) -> None:
+        selected_items = self.list_verses.selectedItems()
+        if len(selected_items) > 1:
+            verses: List[BibleVerse] = [item.data(Qt.UserRole) for item in selected_items if item.data(Qt.UserRole)]
+            if verses:
+                verses.sort(key=lambda v: v.versiculo)
+                self.bible_service.project_verses(verses)
+                self.refresh_history_chips()
+                return
+
         if self._selected_verse_index < 0 or not self._current_verses:
             return
         verse = self._current_verses[self._selected_verse_index]
@@ -874,8 +888,28 @@ class BiblePage(QWidget):
                 self.txt_quick_verse.selectAll()
 
     def _on_quick_verse_confirmed(self) -> None:
-        """Enter no campo de versículo: primeiro seleciona, segundo projeta."""
+        """Enter no campo de versículo: primeiro seleciona, segundo projeta (suporta intervalo ex: 16-18)."""
         v_text = self.txt_quick_verse.text().strip()
+        range_match = re.match(r"^(\d+)\s*(?:-|a|à|até)\s*(\d+)$", v_text, re.IGNORECASE)
+        if range_match:
+            v_start = int(range_match.group(1))
+            v_end = int(range_match.group(2))
+            if v_start > v_end:
+                v_start, v_end = v_end, v_start
+
+            selected_verses: List[BibleVerse] = []
+            self.list_verses.clearSelection()
+            for idx in range(self.list_verses.count()):
+                item = self.list_verses.item(idx)
+                verse: BibleVerse = item.data(Qt.UserRole)
+                if verse and v_start <= verse.versiculo <= v_end:
+                    item.setSelected(True)
+                    selected_verses.append(verse)
+            if selected_verses:
+                self.bible_service.project_verses(selected_verses)
+                self.refresh_history_chips()
+            return
+
         if not v_text.isdigit():
             self._on_project_verse()
             return

@@ -61,6 +61,11 @@ class ProjectionService(QObject):
         return self._overlay
 
     @property
+    def has_overlay(self) -> bool:
+        """Indica se há um overlay ativo no momento."""
+        return self._overlay is not None
+
+    @property
     def projection_source(self) -> str:
         return self._projection_source
 
@@ -108,15 +113,27 @@ class ProjectionService(QObject):
         self._notify_state_changed()
 
     def unload_presentation(self) -> None:
-        """Descarrega a apresentação atual, limpando slides e índices."""
+        """Descarrega a apresentação atual, limpando slides e índices.
+        
+        Se a projeção estiver ao vivo:
+        - Se houver overlay ativo: mantém a projeção ativa com o overlay e muda a origem para 'overlay'.
+        - Se não houver overlay: encerra a projeção por completo.
+        """
         self._current_presentation = None
         self._slides = []
         self._current_slide_index = -1
-        if self._projection_source == "slides":
-            if self._is_live:
+
+        if self._is_live:
+            if self._overlay is not None:
+                self._projection_source = "overlay"
+            else:
                 self.set_live(False, source="none")
+        else:
+            if self._overlay is not None:
+                self._projection_source = "overlay"
             else:
                 self._projection_source = "none"
+
         self._emit_slide_changed()
         self._notify_state_changed()
 

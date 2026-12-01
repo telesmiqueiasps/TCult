@@ -48,21 +48,21 @@ def test_env(tmp_path: Path):
 
 
 def test_tab_bar_solid_blue_tokens_and_qss():
-    """Valida que os tokens de abas azuis sólidas estão definidos e presentes em ambos os temas."""
-    assert TAB_BAR_BG_SOLID == "#2563eb"
-    assert TAB_BAR_HOVER_SOLID == "#1d4ed8"
-    assert TAB_BAR_SELECTED_SOLID == "#172554"
+    """Valida que os tokens de abas azuis com cores invertidas estão definidos e presentes em ambos os temas."""
+    assert TAB_BAR_BG_SOLID == "#172554"
+    assert TAB_BAR_HOVER_SOLID == "#1e40af"
+    assert TAB_BAR_SELECTED_SOLID == "#2563eb"
     assert TAB_BAR_ACCENT_LINE == "#60a5fa"
     assert TAB_BAR_TEXT_COLOR == "#ffffff"
 
     # Verifica aplicação no tema claro
-    assert "background-color: #2563eb;" in LIGHT_THEME_QSS
     assert "background-color: #172554;" in LIGHT_THEME_QSS
+    assert "background-color: #2563eb;" in LIGHT_THEME_QSS
     assert "border-bottom: 2px solid #60a5fa;" in LIGHT_THEME_QSS
 
     # Verifica aplicação no tema escuro
-    assert "background-color: #2563eb;" in DARK_THEME_QSS
     assert "background-color: #172554;" in DARK_THEME_QSS
+    assert "background-color: #2563eb;" in DARK_THEME_QSS
     assert "border-bottom: 2px solid #60a5fa;" in DARK_THEME_QSS
 
 

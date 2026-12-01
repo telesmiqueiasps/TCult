@@ -50,14 +50,49 @@ class ProjectionWindow(QWidget):
 
         self._current_pixmap: Optional[QPixmap] = None
         self._state: ProjectionState = projection_service.get_state()
+        self._target_screen: Optional[QScreen] = None
+        self._last_logged_overlay: Optional[str] = None
 
         self.projection_service.state_changed.connect(self._on_state_changed)
         self._update_pixmap_from_state()
 
+    def log_projection_diagnostics(self, context: str, overlay_rect: Optional[QRect] = None) -> None:
+        """Registra log de diagnóstico (nível INFO) com dados do monitor, escala e dimensões."""
+        screen = self.screen() or self._target_screen or QGuiApplication.primaryScreen()
+        screen_name = screen.name() if screen else "Desconhecido"
+        geom = screen.geometry() if screen else QRect(0, 0, 0, 0)
+        avail_geom = screen.availableGeometry() if screen else QRect(0, 0, 0, 0)
+        dpr = screen.devicePixelRatio() if screen else 1.0
+        win_size = QSize(self.width(), self.height())
+        # No modo full-bleed, o overlay cobre 100% da janela
+        ov_rect = overlay_rect if overlay_rect is not None else QRect(0, 0, self.width(), self.height())
+
+        logger.info(
+            "[DIAGNÓSTICO PROJEÇÃO - %s] Monitor: '%s' | geometry: %dx%d+%d+%d | availableGeometry: %dx%d+%d+%d | "
+            "devicePixelRatio: %.2f | Janela projeção: %dx%d px | Retângulo do overlay: %dx%d+%d+%d",
+            context.upper(),
+            screen_name,
+            geom.width(), geom.height(), geom.x(), geom.y(),
+            avail_geom.width(), avail_geom.height(), avail_geom.x(), avail_geom.y(),
+            dpr,
+            win_size.width(), win_size.height(),
+            ov_rect.width(), ov_rect.height(), ov_rect.x(), ov_rect.y(),
+        )
+
     def _on_state_changed(self, state: ProjectionState) -> None:
-        """Atualiza a renderização quando o estado muda."""
+        """Atualiza a renderização quando o estado muda e registra diagnóstico de overlay."""
+        old_has_overlay = self._state.has_overlay
         self._state = state
         self._update_pixmap_from_state()
+
+        if state.has_overlay and state.overlay:
+            overlay_key = f"{state.overlay.tipo}_{state.overlay.titulo}_{state.overlay.corpo[:20]}"
+            if not old_has_overlay or overlay_key != self._last_logged_overlay:
+                self._last_logged_overlay = overlay_key
+                self.log_projection_diagnostics("exibição de overlay")
+        else:
+            self._last_logged_overlay = None
+
         self.update()
 
     def _update_pixmap_from_state(self) -> None:
@@ -75,34 +110,55 @@ class ProjectionWindow(QWidget):
         target_screen: Optional[QScreen] = None
 
         if len(screens) > 1:
-            # Tenta encontrar a tela configurada
             for s in screens:
                 if s.name() == saved_name:
                     target_screen = s
                     break
 
-            # Se não encontrou, seleciona a primeira tela secundária
             if target_screen is None:
                 for s in screens:
                     if s != QGuiApplication.primaryScreen():
                         target_screen = s
                         break
 
+        self._target_screen = target_screen
+
         # Se encontrou uma tela secundária dedicada: tela cheia sem bordas
         if target_screen:
-            logger.info("Abrindo projeção no monitor: %s", target_screen.name())
             self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)
             self.setScreen(target_screen)
+            if self.windowHandle():
+                self.windowHandle().setScreen(target_screen)
+
             geom = target_screen.geometry()
             self.setGeometry(geom)
             self.showFullScreen()
+
+            # Conecta para atualizar caso a resolução do monitor mude
+            try:
+                target_screen.geometryChanged.connect(self._on_target_screen_geometry_changed)
+            except Exception:
+                pass
+
+            self.log_projection_diagnostics("abertura do telão")
         else:
             # Apenas 1 monitor: Modo de Teste em janela flutuante
-            logger.info("Apenas 1 tela detectada. Abrindo projeção em Modo de Teste (Janela).")
             self.setWindowFlags(Qt.Window)
             self.setWindowTitle("TeleLy - Projeção [Modo de Teste]")
             self.resize(1024, 576)  # Resolução 16:9 compacta de teste
             self.showNormal()
+            self.log_projection_diagnostics("abertura em modo janela")
+
+    def _on_target_screen_geometry_changed(self, geom: QRect) -> None:
+        """Ajusta a janela se a resolução ou geometria do monitor do projetor mudar em tempo de execução."""
+        logger.info("Resolução do monitor alterada para: %dx%d", geom.width(), geom.height())
+        self.setGeometry(geom)
+        self.log_projection_diagnostics("mudança de resolução do monitor")
+        self.update()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self.update()
 
     def paintEvent(self, event) -> None:
         """Renderiza as camadas: Fundo -> Slide Base -> Overlay -> Efeitos (Blackout/Whiteout)."""
@@ -142,18 +198,27 @@ class ProjectionWindow(QWidget):
 
 
 class ProjectionMirrorWindow(QWidget):
-    """Janela de teste/espelho 16:9 redimensionável que reflete fielmente o que está indo para o projetor."""
+    """Janela de teste/espelho redimensionável que reflete fielmente o que está indo para o projetor."""
 
     def __init__(
         self,
         projection_service: ProjectionService,
+        settings_repo: Optional[SettingsRepository] = None,
         parent: Optional[QWidget] = None,
     ):
         super().__init__(parent)
         self.projection_service = projection_service
-        self.setWindowTitle("TeleLy - Janela de Teste / Espelho (16:9)")
-        self.resize(960, 540)  # Proporção padrão 16:9
-        self.setMinimumSize(480, 270)
+        self.settings_repo = settings_repo
+
+        aspect_w, aspect_h = self._get_target_aspect_ratio()
+        aspect_label = f"{aspect_w}:{aspect_h}"
+        self.setWindowTitle(f"TeleLy - Janela de Teste / Espelho ({aspect_label})")
+
+        # Proporção fiel ao monitor configurado do projetor
+        base_w = 960
+        base_h = int(base_w * (aspect_h / aspect_w))
+        self.resize(base_w, base_h)
+        self.setMinimumSize(320, max(180, int(320 * (aspect_h / aspect_w))))
 
         ico_path = get_icon_path("logo.ico")
         if ico_path and ico_path.exists():
@@ -164,6 +229,43 @@ class ProjectionMirrorWindow(QWidget):
 
         self.projection_service.state_changed.connect(self._on_state_changed)
         self._update_pixmap_from_state()
+
+    def _get_target_aspect_ratio(self) -> tuple[int, int]:
+        """Calcula a proporção real (aspect ratio) do monitor configurado ou padrão 16:9."""
+        screens = QGuiApplication.screens()
+        saved_name = self.settings_repo.get(CONFIG_KEY_PROJECTOR_SCREEN, "") if self.settings_repo else ""
+        target_screen: Optional[QScreen] = None
+
+        if len(screens) > 1:
+            for s in screens:
+                if s.name() == saved_name:
+                    target_screen = s
+                    break
+            if target_screen is None:
+                for s in screens:
+                    if s != QGuiApplication.primaryScreen():
+                        target_screen = s
+                        break
+        elif len(screens) == 1:
+            target_screen = screens[0]
+
+        if target_screen:
+            geom = target_screen.geometry()
+            w, h = geom.width(), geom.height()
+            if w > 0 and h > 0:
+                ratio = w / h
+                if abs(ratio - (4.0 / 3.0)) < 0.06:
+                    return 4, 3
+                if abs(ratio - (16.0 / 10.0)) < 0.06:
+                    return 16, 10
+                if abs(ratio - (16.0 / 9.0)) < 0.06:
+                    return 16, 9
+                from math import gcd
+                common = gcd(w, h)
+                if common > 10:
+                    return w // common, h // common
+
+        return 16, 9
 
     def _on_state_changed(self, state: ProjectionState) -> None:
         self._state = state

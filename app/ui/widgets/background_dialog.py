@@ -71,7 +71,7 @@ class BackgroundPreviewWidget(QWidget):
             sample_overlay = OverlayContent(
                 tipo=OverlayType.BIBLE,
                 titulo="JOÃO 3:16",
-                corpo="Porque Deus amou ao mundo de tal maneira que deu o seu Filho unigênito...",
+                corpo="16 Porque Deus amou ao mundo de tal maneira que deu o seu Filho unigênito...",
                 referencia_opcional="ARA",
             )
         else:

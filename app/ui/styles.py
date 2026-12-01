@@ -4,9 +4,9 @@ from __future__ import annotations
 # ==============================================================================
 # TOKENS DE CORES FIXAS DAS ABAS PRINCIPAIS (independentes do tema claro/escuro)
 # ==============================================================================
-TAB_BAR_BG_SOLID = "#2563eb"          # Azul sólido padrão das abas
-TAB_BAR_HOVER_SOLID = "#1d4ed8"       # Azul intermediário ao passar o mouse
-TAB_BAR_SELECTED_SOLID = "#172554"    # Azul-marinho sólido para a aba selecionada
+TAB_BAR_BG_SOLID = "#172554"          # Azul escuro sólido para abas em estado normal
+TAB_BAR_HOVER_SOLID = "#1e40af"       # Azul intermediário ao passar o mouse
+TAB_BAR_SELECTED_SOLID = "#2563eb"    # Azul vivo sólido para a aba selecionada
 TAB_BAR_ACCENT_LINE = "#60a5fa"       # Detalhe discreto de destaque inferior
 TAB_BAR_TEXT_COLOR = "#ffffff"        # Texto sempre branco
 
@@ -37,24 +37,27 @@ QTabWidget::pane {
 }
 
 QTabBar::tab {
-    background-color: #2563eb;
+    background-color: #172554;
     color: #ffffff;
-    padding: 9px 20px;
-    margin-right: 4px;
-    border-top-left-radius: 6px;
-    border-top-right-radius: 6px;
+    padding: 4px 12px;
+    margin-right: 3px;
+    border-top-left-radius: 5px;
+    border-top-right-radius: 5px;
     font-weight: 600;
+    font-size: 12px;
+    min-height: 28px;
+    max-height: 30px;
     border-bottom: 2px solid transparent;
 }
 
 QTabBar::tab:selected {
-    background-color: #172554;
+    background-color: #2563eb;
     color: #ffffff;
     border-bottom: 2px solid #60a5fa;
 }
 
 QTabBar::tab:hover:!selected {
-    background-color: #1d4ed8;
+    background-color: #1e40af;
     color: #ffffff;
 }
 
@@ -492,24 +495,27 @@ QTabWidget::pane {
 }
 
 QTabBar::tab {
-    background-color: #2563eb;
+    background-color: #172554;
     color: #ffffff;
-    padding: 9px 20px;
-    margin-right: 4px;
-    border-top-left-radius: 6px;
-    border-top-right-radius: 6px;
+    padding: 4px 12px;
+    margin-right: 3px;
+    border-top-left-radius: 5px;
+    border-top-right-radius: 5px;
     font-weight: 600;
+    font-size: 12px;
+    min-height: 28px;
+    max-height: 30px;
     border-bottom: 2px solid transparent;
 }
 
 QTabBar::tab:selected {
-    background-color: #172554;
+    background-color: #2563eb;
     color: #ffffff;
     border-bottom: 2px solid #60a5fa;
 }
 
 QTabBar::tab:hover:!selected {
-    background-color: #1d4ed8;
+    background-color: #1e40af;
     color: #ffffff;
 }
 

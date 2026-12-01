@@ -8,14 +8,48 @@ Projetado especificamente para operadores em cabines de som/projeção: interfac
 
 ## 🚀 Principais Recursos
 
+- **Overlays de Bíblia e Músicas em Tela Cheia (Full-Bleed 100%)**:
+  - Eliminação total do formato de "card reduzido": versículos bíblicos e letras de músicas agora preenchem **100% da área da tela de projeção**, sem molduras pretas externas, sem caixas flutuantes e sem cantos arredondados.
+  - **Fundo Imersivo**: cores sólidas e imagens preenchem a tela inteira (modo *cover* nas imagens), respeitando o escurecimento configurado.
+  - **Área Segura Proporcional (Safe Area de ~5%)**: o texto aproveita o máximo possível da tela, mantendo margens de segurança para evitar cortes em bordas físicas de telões.
+  - **Adaptável a Qualquer Formato de Projetor**: suporte nativo a projetores 4:3 (1024x768), 16:10 (1280x800, 1920x1200) e 16:9 (1080p, 4K), sem distorções. Os slides em PDF mantêm o letterbox para preservar a proporção original.
+  - **Distribuição Visual Equilibrada**:
+    - *Versículos Bíblicos*: texto do versículo em destaque central de grande impacto legível, com a referência (ex: *João 3:16*) e sigla da tradução (*ARA*) em tamanho menor, em posição fixa e discreta no rodapé da área segura.
+    - *Slide de Título da Música*: título em destaque no centro da tela com autor logo abaixo de forma elegante.
+    - *Estrofes de Música*: nome da música exibido discretamente no topo, e a letra centralizada ocupando toda a área útil restante.
+  - **Ajuste Dinâmico de Fonte e Proteção de Estouro**: tamanho configurável (20 a 150 pt, com padrão equilibrado) proporcional à resolução real, com redução automática apenas na exibição atual caso o texto seja muito longo, sem nunca cortar palavras nem alterar o valor salvo.
+- **Janela de Teste e Espelho na Proporção Real do Projetor**:
+  - A janela de teste/espelho detecta automaticamente a proporção (aspect ratio) do monitor configurado para projeção (ou 16:9 caso haja apenas 1 tela) e abre nas proporções exatas (ex: `4:3`, `16:10` ou `16:9`).
+  - Renderização unificada através da mesma função `render_projection_frame`, eliminando código duplicado.
+- **Log de Diagnóstico de Projeção (Nível INFO)**:
+  - Registro de auditoria no log sempre que o telão for aberto ou um overlay for projetado.
+  - Informações gravadas: nome do monitor, geometria física (`geometry`), área disponível (`availableGeometry`), escala do Windows (`devicePixelRatio`), tamanho real da janela em pixels e dimensões do retângulo do overlay.
+  - Facilita a depuração direta no computador da igreja acessando `%APPDATA%/TeleLy/logs/tcult.log`.
 - **100% Offline**: Sem qualquer dependência de nuvem ou internet durante o culto.
 - **Identidade Visual e Logotipo Dinâmico**:
   - Cabeçalho limpo exibindo **apenas o logotipo** em imagem com altura proporcional (~34 px), sem textos redundantes ou indicativo de versão no topo.
   - Troca instantânea de imagem conforme o tema: `resources/icons/logo.png` no tema claro e `resources/icons/logo_escuro.png` no tema escuro, com fallback automático seguro.
   - Versão do sistema e créditos exibidos exclusivamente no rodapé rolável da aba Configurações.
-- **Abas Principais Sempre em Azul Sólido**:
-  - As 4 abas (*Apresentações*, *Bíblia*, *Músicas*, *Configurações*) utilizam botões em azul sólido (`#2563eb`) em qualquer tema, garantindo que os ícones brancos fiquem sempre bem visíveis.
-  - Aba ativa destacada em azul-marinho (`#172554`) com linha inferior de acento (`#60a5fa`). Efeito hover em tom intermediário (`#1d4ed8`).
+- **Abas Principais com Cores Invertidas e Formato Compacto**:
+  - As 4 abas (*Apresentações*, *Bíblia*, *Músicas*, *Configurações*) utilizam esquema de cores invertido para máximo contraste e elegância:
+    - **Aba em estado normal**: azul escuro sólido (`#172554`).
+    - **Aba selecionada**: azul vivo sólido (`#2563eb`) com linha de destaque inferior (`#60a5fa`).
+    - **Hover**: tom intermediário (`#1e40af`).
+    - Texto e ícones sempre brancos (`#ffffff`), independentes do tema da aplicação.
+  - **Dimensões discretas**: barra de abas rebaixada para ~28-30 px de altura, fonte de 12 px, padding horizontal compacto (12 px) e ícones reduzidos para 16 px, liberando mais espaço útil para os conteúdos das páginas.
+- **Separação entre "Fechar Apresentação" e "Excluir do Catálogo"**:
+  - **Fechar Apresentação**:
+    - Botão em tom amarelo claro (`.btn-warning`), tooltip explicativo e item no menu de contexto.
+    - Limpa a área de trabalho: esvazia a grade de miniaturas, zera os controles ("de 0"), reseta os painéis de visualização e desmarca a lista da biblioteca para permitir reabertura imediata.
+    - Não apaga nada do banco nem do disco. A apresentação pode ser reaberta por duplo clique, tecla `Enter` ou clique na biblioteca.
+    - Na biblioteca, a apresentação atualmente aberta recebe destaque discreto com marcador `▶` e texto em negrito.
+    - Se estiver ao vivo sem overlay: encerra a projeção por completo (solicitando confirmação prévia).
+    - Se houver overlay ativo: mantém o overlay no telão sem interrupção, remove o slide de base e ajusta a origem para overlay (assim a tecla `Esc` encerra a projeção quando desejado).
+  - **Excluir do Catálogo**:
+    - Botão vermelho de perigo (`.btn-danger`), tecla `Delete` com foco na lista e opção no menu de contexto.
+    - Exclusão em cascata completa do registro e slides no SQLite e imagens em cache no disco (`cache/slides/<id>`).
+    - Confirmação explícita com aviso de que o arquivo PDF original do usuário **não** será apagado.
+    - Se a apresentação selecionada estiver aberta ou sendo projetada, executa antes o fluxo de fechamento seguro.
 - **Barra de Controles de Apresentações Adaptável ao Tema**:
   - Barra inferior de navegação de slides acompanha o tema ativo: fundo branco com borda sutil no tema claro e fundo escuro no tema escuro.
   - Seletor numérico de slides (spinbox) totalmente corrigido: altura adequada, setas integradas visíveis e rótulos legíveis.
@@ -67,7 +101,8 @@ Projetado especificamente para operadores em cabines de som/projeção: interfac
 | `Home` / `End` | Primeiro / último slide da apresentação base. |
 | `B` / `W` | Blackout (preto) e Whiteout (branco) instantâneos (nas abas Slides, Músicas e Configurações). |
 | `Ctrl+B` / `Ctrl+W` | **Global**: Blackout e Whiteout funcionais em qualquer aba, inclusive na aba Bíblia. |
-| `Delete` | **Na lista de Apresentações**: Abre confirmação para remover a apresentação selecionada.<br>**Na lista do Repertório do Dia**: Remove a música selecionada apenas do dia.<br>**Na lista do Catálogo**: Abre a confirmação para exclusão da música do catálogo. |
+| `Enter` / Duplo Clique | **Na lista de Apresentações**: Abre a apresentação selecionada na área de trabalho e na grade. |
+| `Delete` | **Na lista de Apresentações**: Abre confirmação para excluir a apresentação do catálogo.<br>**Na lista do Repertório do Dia**: Remove a música selecionada apenas do dia.<br>**Na lista do Catálogo**: Abre a confirmação para exclusão da música do catálogo. |
 | `Esc` | **Consistente**: <br>• No modal de busca: fecha o modal sem encerrar a projeção.<br>• Dentro de campo de busca/texto: limpa o campo digitado.<br>• Com overlay ativo e **sem slides** na base: encerra a projeção por completo.<br>• Com overlay ativo e **apresentação de slides ativa**: fecha o overlay e volta ao slide de base. |
 
 ---
@@ -79,9 +114,13 @@ Projetado especificamente para operadores em cabines de som/projeção: interfac
 2. Vá até a aba **Configurações & Telas**, clique em **Editar Configurações**, troque o tema para **Modo Escuro** e clique em **Salvar**.
 3. **Resultado esperado**: o logotipo do cabeçalho alterna imediatamente para a versão com traços claros (`logo_escuro.png`). O rodapé de créditos de Configurações também exibe o logo atualizado e o texto `TeleLy v0.1.0`.
 
-### 2. Abas Principais em Azul Sólido Fixo
+### 2. Abas Principais Invertidas e Mais Discretas
 1. Observe a barra de abas no tema claro e no tema escuro.
-2. **Resultado esperado**: as abas permanecem em azul sólido (`#2563eb`), com texto branco e ícones brancos nítidos. A aba selecionada ganha tom azul-marinho (`#172554`) e detalhe inferior destacado.
+2. **Resultado esperado**:
+   - As abas não selecionadas ficam em azul escuro sólido (`#172554`), com altura discreta de ~28 a 30 px, padding lateral compacto (12 px) e ícones de 16 px alinhados ao texto de 12 px.
+   - A aba selecionada destaca-se em azul vivo (`#2563eb`) com linha inferior de acento (`#60a5fa`).
+   - Ao passar o mouse sobre abas não selecionadas, exibe tom intermediário (`#1e40af`).
+   - O texto e os ícones permanecem 100% brancos e legíveis nos dois temas, liberando espaço vertical para a área útil.
 
 ### 3. Barra Inferior da Aba Apresentações no Tema Claro e Escuro
 1. Abra a aba **Apresentações / Slides** no modo claro.
@@ -97,14 +136,26 @@ Projetado especificamente para operadores em cabines de som/projeção: interfac
 6. Clique em **Editar Configurações**, altere o DPI para 200, e tente clicar na aba *Bíblia* ou fechar o app:
 7. **Resultado esperado**: uma janela de confirmação pergunta se deseja *Salvar*, *Descartar* ou *Cancelar*. Ao clicar em *Salvar*, as alterações são salvas e a aba muda.
 
-### 5. Remoção Completa de Apresentação
-1. Na aba **Apresentações / Slides**, importe um PDF ou selecione uma apresentação existente.
-2. Verifique os slides carregados na grade e nos painéis *Em transmissão agora* e *Próximo*.
-3. Clique no botão vermelho **Remover Apresentação** (ou pressione a tecla `Delete` com a lista selecionada).
-4. **Resultado esperado**: exibe confirmação avisando expressamente que o PDF original não será apagado.
-5. Confirme a remoção: a apresentação é excluída do banco SQLite e da pasta `cache/slides`.
-6. Se a apresentação excluída estava aberta: a grade de miniaturas esvazia, o contador zera ("de 0") e os painéis de pré-visualização retornam ao estado vazio. Se houver outra apresentação na biblioteca, o vizinho é selecionado.
-7. Com a projeção no telão ativa com slides: clique em remover. O sistema pergunta se deseja interromper a projeção e remover.
+### 5. Fechar Apresentação vs. Excluir do Catálogo
+1. Na aba **Apresentações / Slides**, selecione uma apresentação existente: ela é aberta, exibindo miniaturas, controles e marcador `▶` em negrito na biblioteca.
+2. **Teste de Fechar Apresentação**:
+   - Clique no botão amarelo **Fechar Apresentação** (ou botão direito na lista → *Fechar Apresentação*).
+   - **Resultado esperado**: a grade de miniaturas é esvaziada, os painéis de visualização ficam em estado vazio, o contador zera ("de 0") e a seleção da biblioteca é desmarcada (sem `▶`).
+   - Verifique que a apresentação **continua na biblioteca** e **não foi apagada**.
+   - Dê um duplo clique ou pressione `Enter` na apresentação na biblioteca: ela é reaberta imediatamente.
+3. **Teste de Fechar com Projeção ao Vivo (Sem Overlay)**:
+   - Abra a apresentação e inicie a projeção ao vivo.
+   - Clique em **Fechar Apresentação**.
+   - O sistema pergunta: *"Esta apresentação está sendo projetada. Fechar e encerrar a projeção?"*.
+   - Ao clicar em *Sim*: a projeção é encerrada por completo (telão e espelhos desativados) e a tela é limpa.
+4. **Teste de Fechar com Overlay Ativo**:
+   - Com a apresentação aberta e ao vivo, vá na aba Bíblia e projete um versículo (ou use *Testar Overlay*).
+   - Volte na aba Slides e clique em **Fechar Apresentação**.
+   - **Resultado esperado**: o overlay **permanece no telão** sem interrupção; apenas o slide de base é removido. Pressione `Esc`: a projeção encerra por completo (origem overlay).
+5. **Teste de Excluir do Catálogo**:
+   - Com uma apresentação selecionada na biblioteca, clique no botão vermelho **Excluir do Catálogo** (ou pressione a tecla `Delete`, ou botão direito → *Excluir do Catálogo*).
+   - O sistema exibe confirmação avisando expressamente que o arquivo PDF original não será apagado.
+   - Ao confirmar: o registro e os slides são excluídos do SQLite e do cache em disco. O arquivo PDF original no computador permanece intacto.
 
 ### 6. Botões de Teste Discretos no Canto Superior Direito
 1. Olhe para o canto superior direito do cabeçalho da janela principal.
@@ -116,3 +167,50 @@ Projetado especificamente para operadores em cabines de som/projeção: interfac
 1. Para validar a migração de um usuário antigo: feche o app, crie a pasta `%APPDATA%\T-Cult\data` contendo um banco `tcult.db`.
 2. Garanta que `%APPDATA%\TeleLy` não exista (ou esteja vazia).
 3. Inicie o TeleLy: a pasta `%APPDATA%\TeleLy` é criada com todos os dados copiados e validados, marcada com `.migrated_from_legacy`, enquanto a pasta `%APPDATA%\T-Cult` é preservada intacta.
+
+### 8. Conferir Overlay Full-Bleed e Log de Diagnóstico no Computador da Igreja
+1. **Verificação no Projetor**:
+   - Conecte o computador ao Data Show / Projetor da igreja.
+   - Na aba **Configurações & Telas**, selecione o monitor secundário correspondente.
+   - Na aba **Bíblia Sagrada**, projete um versículo (ex: *João 3:16*).
+   - **Resultado esperado**: o fundo e o texto ocupam **100% da área da projeção**, sem cantos pretos externos e sem aparência de "card reduzido". A referência bíblica e versão aparecem discretas no rodapé e o texto no centro com excelente ocupação e nitidez.
+   - Na aba **Músicas**, projete o título da música e depois uma estrofe:
+     - Título e autor ocupam o centro da tela em proporção generosa.
+     - Estrofes exibem o nome da música discreto no topo e o texto centralizado ocupando toda a tela.
+2. **Localização do Log de Diagnóstico**:
+   - Abra a pasta de dados do sistema (pelo botão na aba Configurações ou acessando `%APPDATA%\TeleLy\logs\tcult.log`).
+   - Procure pelas entradas iniciadas com `[DIAGNÓSTICO PROJEÇÃO - ...]` geradas na inicialização e na projeção do overlay.
+   - **Exemplo de saída de diagnóstico**:
+     ```text
+     [DIAGNÓSTICO PROJEÇÃO - ABERTURA DO TELÃO] Monitor: 'EPSON PJ' | geometry: 1024x768+1920+0 | availableGeometry: 1024x768+1920+0 | devicePixelRatio: 1.00 | Janela projeção: 1024x768 px | Retângulo do overlay: 1024x768+0+0
+     [DIAGNÓSTICO PROJEÇÃO - EXIBIÇÃO DE OVERLAY] Monitor: 'EPSON PJ' | geometry: 1024x768+1920+0 | availableGeometry: 1024x768+1920+0 | devicePixelRatio: 1.00 | Janela projeção: 1024x768 px | Retângulo do overlay: 1024x768+0+0
+     ```
+   - Utilize esses registros para comprovar a resolução física, a escala DPI do Windows e a cobertura de 100% dos pixels no projetor.
+
+
+### 9. Projeção de Versículos Bíblicos (Sem Aspas Artificiais, Número no Início, Intervalos e Versão Única)
+1. **Remoção de Aspas Artificiais e Preservação de Aspas Internas**:
+   - Vá até a aba **Bíblia Sagrada**.
+   - Selecione um versículo qualquer (ex: *Gênesis 1:1* ou *Salmos 23:1*) e clique em **Projetar Versículo** (ou pressione `Enter` na lista de versículos).
+   - Abra a **Janela de Teste** (ou observe o telão de projeção).
+   - **Resultado esperado**: o texto do versículo não possui aspas envolventes artificiais (ex.: `1 No princípio criou Deus os céus e a terra.` e não `"No princípio..."`).
+   - Se o versículo bíblico possuir citações ou diálogos internos legítimos do texto sagrado, essas aspas internas continuam preservadas.
+2. **Número do Versículo no Início com Destaque**:
+   - Observe a primeira palavra de cada versículo projetado no telão / janela de teste.
+   - **Resultado esperado**: o versículo começa com o seu número seguido de espaço na mesma linha (ex.: `21 Criou, pois, Deus os grandes animais marinhos...`).
+   - O número é renderizado em negrito e com o azul de destaque (`#60a5fa`), harmonizando perfeitamente com a referência no rodapé.
+3. **Projeção de Intervalos de Versículos**:
+   - No campo rápido de versículos (ao lado do capítulo), digite um intervalo (ex: `16-18` em *João 3*) e pressione `Enter`:
+   - **Resultado esperado**: os versículos 16, 17 e 18 são selecionados juntos e projetados de uma só vez.
+   - No telão, cada versículo aparece com seu respectivo número no início de sua linha (16, 17, 18), um abaixo do outro em sequência.
+   - Também é possível selecionar múltiplos versículos segurando `Shift` ou `Ctrl` na lista da direita e pressionando `Enter`.
+4. **Referência Bíblica com Sigla da Versão Única**:
+   - Observe a referência discreta no rodapé da projeção (e na barra de status da aba Bíblia e chips de histórico):
+   - **Resultado esperado**: a versão aparece exatamente uma vez (ex.: `Gênesis 1:21 (ARA)` ou `João 3:16-18 (ARA)`), sem duplicações como `(ARA) (ARA)`.
+
+---
+
+## Decisões de Arquitetura e Implementação
+- **Formatação Rica com QTextDocument no Renderizador de Overlays**: Para exibir o número do versículo em negrito e na cor de destaque azul (`#60a5fa`) sem quebrar o ajuste dinâmico de tamanho de fonte e sem gerar complexidade de particionamento manual de linhas, utilizou-se `QTextDocument` com suporte a HTML suave (`<span style="color: #60a5fa; font-weight: bold;">{num}</span>`).
+- **Fonte de Verdade Única para a Referência**: O `BibleService` gera o título formatado completo (`Livro Cap:V (SIGLA)` ou `Livro Cap:V_ini-V_fim (SIGLA)`) e passa `referencia_opcional=None` para o `OverlayContent`. Como salvaguarda defensiva, o `render_helper.py` valida se a sigla já está contida no título antes de anexá-la, eliminando qualquer risco de duplicação.
+- **Seleção Estendida e Ativação Rápida de Intervalos**: O `VerseListWidget` suporta `QAbstractItemView.ExtendedSelection`. O campo de busca rápida aceita expressões de intervalo (como `16-18`, `16 a 18` ou `16:18`), selecionando os versículos correspondentes e disparando a projeção diretamente.
