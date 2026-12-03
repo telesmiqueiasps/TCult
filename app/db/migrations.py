@@ -283,6 +283,15 @@ def _migration_v6(conn: sqlite3.Connection) -> None:
         cursor.execute("ALTER TABLE slides ADD COLUMN apresentado INTEGER NOT NULL DEFAULT 0;")
 
 
+def _migration_v7(conn: sqlite3.Connection) -> None:
+    """Adiciona coluna 'tocada' na tabela repertorio_itens para rastrear músicas tocadas e estatísticas."""
+    cursor = conn.cursor()
+    cursor.execute("PRAGMA table_info(repertorio_itens);")
+    colunas = [r[1] for r in cursor.fetchall()]
+    if "tocada" not in colunas:
+        cursor.execute("ALTER TABLE repertorio_itens ADD COLUMN tocada INTEGER NOT NULL DEFAULT 0;")
+
+
 MIGRATIONS: List[MigrationStep] = [
     (1, "Esquema inicial com apresentacoes, biblia, musicas e configuracoes", _migration_v1),
     (2, "Tabelas de repertorio de musicas e historico de biblia", _migration_v2),
@@ -290,6 +299,7 @@ MIGRATIONS: List[MigrationStep] = [
     (4, "Tabela de fundos e templates de imagem", _migration_v4),
     (5, "Tabelas de biblioteca de midia: imagens e videos", _migration_v5),
     (6, "Marca de slide apresentado/exibido na grade de miniaturas", _migration_v6),
+    (7, "Marca de musica tocada no repertorio do dia para estatisticas", _migration_v7),
 ]
 
 

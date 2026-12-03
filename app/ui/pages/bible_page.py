@@ -246,16 +246,22 @@ class BiblePage(QWidget):
         self.btn_alternating = QPushButton("Leitura Alternada")
         self.btn_alternating.setCheckable(True)
         self.btn_alternating.setCursor(Qt.PointingHandCursor)
+        self.btn_alternating.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Fixed)
+        self.btn_alternating.setMinimumWidth(138)
         self.btn_alternating.setToolTip(
             "Alterna automaticamente entre duas versões da Bíblia:\n"
             "Versículos ímpares (Dirigente) e versículos pares (Congregação)."
         )
         self.btn_alternating.setStyleSheet("""
+            QPushButton {
+                padding: 4px 12px;
+                font-weight: 600;
+            }
             QPushButton:checked {
                 background-color: #2563eb;
                 color: #ffffff;
                 border: 1px solid #2563eb;
-                font-weight: bold;
+                font-weight: 600;
             }
         """)
         self.btn_alternating.toggled.connect(self._on_alternating_toggled)

@@ -5,8 +5,8 @@ import datetime
 import logging
 from typing import Optional, List, Tuple
 
-from PySide6.QtCore import Qt, QDate, Signal, QSize
-from PySide6.QtGui import QColor, QFont, QKeyEvent, QDropEvent
+from PySide6.QtCore import Qt, QDate, QRectF, Signal, QSize
+from PySide6.QtGui import QBrush, QColor, QFont, QKeyEvent, QDropEvent, QPainter, QPen
 from PySide6.QtWidgets import (
     QWidget,
     QVBoxLayout,
@@ -28,6 +28,8 @@ from PySide6.QtWidgets import (
     QMenu,
     QCheckBox,
     QFileDialog,
+    QStyle,
+    QStyledItemDelegate,
 )
 
 from app.core.constants import (
@@ -50,9 +52,42 @@ from app.ui.widgets.txt_import_dialogs import (
     TxtImportInstructionsDialog,
     TxtImportPreviewDialog,
 )
+from app.ui.widgets.song_stats_dialog import SongStatsDialog
 from app.ui.widgets.web_song_search_dialog import WebSongSearchDialog
 
 logger = logging.getLogger("tcult.songs_page")
+
+PLAYED_REPERTOIRE_BG_COLOR = QColor(34, 197, 94, 52)
+PLAYED_REPERTOIRE_BORDER_COLOR = QColor(34, 197, 94, 135)
+
+
+class PlayedRepertoireDelegate(QStyledItemDelegate):
+    """Pinta destaque suave verde-menta nos itens do repertório marcados como tocados."""
+
+    def paint(self, painter: QPainter, option, index) -> None:
+        rep_item = index.data(Qt.UserRole)
+        is_played = bool(rep_item and getattr(rep_item, "tocada", False))
+        is_selected = bool(option.state & QStyle.State_Selected)
+
+        if is_played and not is_selected:
+            painter.save()
+            painter.setRenderHint(QPainter.Antialiasing)
+            rect = QRectF(option.rect).adjusted(1.0, 1.0, -1.0, -1.0)
+            painter.setBrush(QBrush(PLAYED_REPERTOIRE_BG_COLOR))
+            painter.setPen(QPen(PLAYED_REPERTOIRE_BORDER_COLOR, 1.0))
+            painter.drawRoundedRect(rect, 4.0, 4.0)
+            painter.restore()
+
+        super().paint(painter, option, index)
+
+        if is_played and is_selected:
+            painter.save()
+            painter.setRenderHint(QPainter.Antialiasing)
+            rect = QRectF(option.rect).adjusted(1.0, 1.0, -1.0, -1.0)
+            painter.setBrush(Qt.NoBrush)
+            painter.setPen(QPen(QColor(74, 222, 128), 1.8))
+            painter.drawRoundedRect(rect, 4.0, 4.0)
+            painter.restore()
 
 
 class CatalogListWidget(QListWidget):
@@ -382,6 +417,12 @@ class SongsPage(QWidget):
         self.btn_background.clicked.connect(self._on_background_clicked)
         top_bar.addWidget(self.btn_background)
 
+        # Botão Estatísticas (músicas mais tocadas por mês e ano)
+        self.btn_stats = QPushButton("Estatísticas")
+        self.btn_stats.setToolTip("Ver ranking das músicas mais tocadas por mês e por ano")
+        self.btn_stats.clicked.connect(self._on_stats_clicked)
+        top_bar.addWidget(self.btn_stats)
+
         top_bar.addStretch(1)
 
         self.btn_hide_overlay = QPushButton("Voltar ao Slide (Esc)")
@@ -408,6 +449,19 @@ class SongsPage(QWidget):
         self.txt_search.setPlaceholderText("Buscar no catálogo...")
         self.txt_search.textChanged.connect(self._on_search_changed)
         l_cat.addWidget(self.txt_search)
+
+        artist_filter_row = QHBoxLayout()
+        artist_filter_row.setSpacing(6)
+        lbl_artist_filter = QLabel("Artista:")
+        lbl_artist_filter.setStyleSheet("font-size: 11px; font-weight: 600;")
+        artist_filter_row.addWidget(lbl_artist_filter)
+
+        self.combo_artist_filter = QComboBox()
+        self.combo_artist_filter.addItem("Geral (Todos)", "")
+        self.combo_artist_filter.setToolTip("Filtrar catálogo por artista ou exibir todas as músicas")
+        self.combo_artist_filter.currentIndexChanged.connect(self._on_artist_filter_changed)
+        artist_filter_row.addWidget(self.combo_artist_filter, stretch=1)
+        l_cat.addLayout(artist_filter_row)
 
         self.list_catalog = CatalogListWidget()
         self.list_catalog.itemDoubleClicked.connect(self._on_catalog_double_clicked)
@@ -475,17 +529,27 @@ class SongsPage(QWidget):
         l_rep.addLayout(rep_tools)
 
         self.list_repertoire = RepertoireListWidget()
+        self.list_repertoire.setItemDelegate(PlayedRepertoireDelegate(self.list_repertoire))
         self.list_repertoire.setDragDropMode(QListWidget.InternalMove)
         self.list_repertoire.setDefaultDropAction(Qt.MoveAction)
         self.list_repertoire.setDragEnabled(True)
         self.list_repertoire.setAcceptDrops(True)
         self.list_repertoire.setDropIndicatorShown(True)
         self.list_repertoire.itemClicked.connect(self._on_repertoire_item_clicked)
+        self.list_repertoire.currentRowChanged.connect(lambda _r: self._update_toggle_played_button())
         self.list_repertoire.delete_pressed.connect(self._on_remove_from_repertoire)
         self.list_repertoire.items_reordered.connect(self._on_repertoire_dropped)
         self.list_repertoire.setContextMenuPolicy(Qt.CustomContextMenu)
         self.list_repertoire.customContextMenuRequested.connect(self._show_repertoire_context_menu)
         l_rep.addWidget(self.list_repertoire, stretch=1)
+
+        self.btn_toggle_played = QPushButton("✓ Marcar como tocada")
+        self.btn_toggle_played.setEnabled(False)
+        self.btn_toggle_played.setToolTip(
+            "Marca ou desmarca a música selecionada no repertório como tocada (conta nas Estatísticas)"
+        )
+        self.btn_toggle_played.clicked.connect(self._on_toggle_repertoire_played)
+        l_rep.addWidget(self.btn_toggle_played)
 
         nav_rep = QHBoxLayout()
         self.btn_prev_song = QPushButton("Anterior")
@@ -604,6 +668,53 @@ class SongsPage(QWidget):
             self.date_picker.setDate(QDate.currentDate())
             QMessageBox.information(self, "Sucesso", "Repertório copiado para hoje!")
 
+    def _apply_repertoire_item_visual(self, w_item: QListWidgetItem, item: RepertoireItem, ordem: Optional[int] = None) -> None:
+        musica = item.musica
+        autor = f" ({musica.autor})" if musica and musica.autor else ""
+        idx_num = ordem if ordem is not None else item.ordem
+        title = musica.titulo if musica else ""
+        if item.tocada:
+            w_item.setText(f"✓ {idx_num}. {title}{autor}")
+            w_item.setBackground(QBrush(PLAYED_REPERTOIRE_BG_COLOR))
+            w_item.setToolTip(f"{title} (Marcada como tocada)")
+        else:
+            w_item.setText(f"{idx_num}. {title}{autor}")
+            w_item.setBackground(QBrush(Qt.NoBrush))
+            w_item.setToolTip(title)
+
+    def _update_toggle_played_button(self) -> None:
+        item = self.list_repertoire.currentItem()
+        rep_item: Optional[RepertoireItem] = item.data(Qt.UserRole) if item else None
+        if not rep_item or rep_item.id is None:
+            self.btn_toggle_played.setEnabled(False)
+            self.btn_toggle_played.setText("✓ Marcar como tocada")
+            return
+        self.btn_toggle_played.setEnabled(True)
+        if rep_item.tocada:
+            self.btn_toggle_played.setText("Desmarcar tocada")
+        else:
+            self.btn_toggle_played.setText("✓ Marcar como tocada")
+
+    def _on_toggle_repertoire_played(self) -> None:
+        item = self.list_repertoire.currentItem()
+        if not item:
+            return
+        rep_item: Optional[RepertoireItem] = item.data(Qt.UserRole)
+        if not rep_item or rep_item.id is None:
+            return
+
+        new_state = not bool(rep_item.tocada)
+        self.song_service.set_repertoire_item_played(rep_item.id, new_state)
+        rep_item.tocada = new_state
+        item.setData(Qt.UserRole, rep_item)
+        self._apply_repertoire_item_visual(item, rep_item)
+        self.list_repertoire.viewport().update()
+        self._update_toggle_played_button()
+
+    def _on_stats_clicked(self) -> None:
+        dlg = SongStatsDialog(self.song_service, parent=self)
+        dlg.exec()
+
     def load_repertoire_for_date(self, date_str: str) -> None:
         self._current_repertoire = self.song_service.get_repertoire_for_date(date_str)
         self.list_repertoire.clear()
@@ -611,19 +722,43 @@ class SongsPage(QWidget):
         for item in (self._current_repertoire.itens or []):
             musica = item.musica
             if musica:
-                autor = f" ({musica.autor})" if musica.autor else ""
-                w_item = QListWidgetItem(f"{item.ordem}. {musica.titulo}{autor}")
+                w_item = QListWidgetItem()
                 w_item.setData(Qt.UserRole, item)
+                self._apply_repertoire_item_visual(w_item, item)
                 self.list_repertoire.addItem(w_item)
 
         if self.list_repertoire.count() > 0 and self._current_song is None:
             self.list_repertoire.setCurrentRow(0)
             first_item: RepertoireItem = self.list_repertoire.item(0).data(Qt.UserRole)
             self._load_song_for_projection(first_item.musica)
+        self._update_toggle_played_button()
 
-    def refresh_catalog(self, select_id: Optional[int] = None) -> None:
+    def _refresh_artist_filter(self) -> None:
+        """Atualiza o combo de filtro por artista preservando a seleção atual."""
+        current_value = self.combo_artist_filter.currentData()
+        artists = self.song_service.list_artists()
+        has_without_artist = self.song_service.has_songs_without_artist()
+
+        self.combo_artist_filter.blockSignals(True)
+        try:
+            self.combo_artist_filter.clear()
+            self.combo_artist_filter.addItem("Geral (Todos)", "")
+            for artist in artists:
+                self.combo_artist_filter.addItem(artist, artist)
+            if has_without_artist:
+                self.combo_artist_filter.addItem("Sem artista", "__NO_ARTIST__")
+
+            idx = self.combo_artist_filter.findData(current_value)
+            self.combo_artist_filter.setCurrentIndex(idx if idx >= 0 else 0)
+        finally:
+            self.combo_artist_filter.blockSignals(False)
+
+    def refresh_catalog(self, select_id: Optional[int] = None, _refresh_artists: bool = True) -> None:
+        if _refresh_artists:
+            self._refresh_artist_filter()
         search = self.txt_search.text()
-        songs = self.song_service.list_songs(search)
+        selected_artist = self.combo_artist_filter.currentData() or None
+        songs = self.song_service.list_songs(search, artist=selected_artist)
 
         self.list_catalog.clear()
         target_row = -1
@@ -638,8 +773,11 @@ class SongsPage(QWidget):
         if target_row >= 0:
             self.list_catalog.setCurrentRow(target_row)
 
+    def _on_artist_filter_changed(self) -> None:
+        self.refresh_catalog(_refresh_artists=False)
+
     def _on_search_changed(self, text: str) -> None:
-        self.refresh_catalog()
+        self.refresh_catalog(_refresh_artists=False)
 
     def _on_catalog_double_clicked(self, item: QListWidgetItem) -> None:
         self._add_selected_catalog_song_to_repertoire(item)
@@ -738,9 +876,8 @@ class SongsPage(QWidget):
                 if i < len(self._current_repertoire.itens):
                     updated_rep_item = self._current_repertoire.itens[i]
                     item.setData(Qt.UserRole, updated_rep_item)
-                    musica = updated_rep_item.musica
-                    autor = f" ({musica.autor})" if musica and musica.autor else ""
-                    item.setText(f"{i + 1}. {musica.titulo if musica else ''}{autor}")
+                    self._apply_repertoire_item_visual(item, updated_rep_item, ordem=i + 1)
+            self.list_repertoire.viewport().update()
 
     def _show_catalog_context_menu(self, pos) -> None:
         item = self.list_catalog.itemAt(pos)
@@ -766,13 +903,18 @@ class SongsPage(QWidget):
         if not item:
             return
         self.list_repertoire.setCurrentItem(item)
+        rep_item: Optional[RepertoireItem] = item.data(Qt.UserRole)
         menu = QMenu(self)
+        toggle_label = "Desmarcar como tocada" if (rep_item and rep_item.tocada) else "✓ Marcar como tocada"
+        act_toggle_played = menu.addAction(toggle_label)
+        menu.addSeparator()
         act_edit = menu.addAction("Editar música")
         act_remove = menu.addAction("Remover do dia")
 
         action = menu.exec(self.list_repertoire.mapToGlobal(pos))
-        if action == act_edit:
-            rep_item: RepertoireItem = item.data(Qt.UserRole)
+        if action == act_toggle_played:
+            self._on_toggle_repertoire_played()
+        elif action == act_edit:
             if rep_item and rep_item.musica:
                 self._edit_song_dialog(rep_item.musica)
         elif action == act_remove:

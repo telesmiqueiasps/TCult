@@ -45,6 +45,17 @@ class RepertoireItem:
     musica_id: int
     ordem: int
     musica: Optional[Song] = None
+    tocada: bool = False
+
+
+@dataclass
+class SongPlayStat:
+    """Estatística agregada de execuções de uma música em um período."""
+    musica_id: int
+    titulo: str
+    autor: Optional[str]
+    vezes_tocada: int
+    ultima_data: str  # 'YYYY-MM-DD'
 
 
 @dataclass

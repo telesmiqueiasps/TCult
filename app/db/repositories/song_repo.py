@@ -75,19 +75,51 @@ class SongRepository:
             song.estrofes = self.get_stanzas(song_id)
             return song
 
-    def list_all(self, search: str = "") -> List[Song]:
-        """Lista todas as músicas com suporte a busca por título ou autor."""
+    def list_artists(self) -> List[str]:
+        """Retorna a lista de artistas/autores distintos cadastrados no catálogo."""
         with get_connection() as conn:
             cursor = conn.cursor()
-            if search.strip():
-                term = f"%{search.strip()}%"
-                cursor.execute(
-                    "SELECT * FROM musicas WHERE titulo LIKE ? OR autor LIKE ? ORDER BY titulo ASC;",
-                    (term, term),
-                )
-            else:
-                cursor.execute("SELECT * FROM musicas ORDER BY titulo ASC;")
+            cursor.execute(
+                """
+                SELECT DISTINCT TRIM(autor) AS artista
+                FROM musicas
+                WHERE autor IS NOT NULL AND TRIM(autor) != ''
+                ORDER BY artista COLLATE NOCASE ASC;
+                """
+            )
+            return [r["artista"] for r in cursor.fetchall()]
 
+    def has_songs_without_artist(self) -> bool:
+        """Indica se há ao menos uma música sem artista cadastrado."""
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT 1 FROM musicas WHERE autor IS NULL OR TRIM(autor) = '' LIMIT 1;"
+            )
+            return cursor.fetchone() is not None
+
+    def list_all(self, search: str = "", artist: Optional[str] = None) -> List[Song]:
+        """Lista músicas do catálogo com suporte a busca textual e filtro por artista."""
+        conditions = []
+        params: list = []
+
+        if search.strip():
+            term = f"%{search.strip()}%"
+            conditions.append("(titulo LIKE ? OR autor LIKE ?)")
+            params.extend([term, term])
+
+        if artist == "__NO_ARTIST__":
+            conditions.append("(autor IS NULL OR TRIM(autor) = '')")
+        elif artist and artist.strip():
+            conditions.append("LOWER(TRIM(COALESCE(autor, ''))) = LOWER(TRIM(?))")
+            params.append(artist.strip())
+
+        where_sql = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+        query = f"SELECT * FROM musicas {where_sql} ORDER BY titulo ASC;"
+
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(query, params)
             return [
                 Song(
                     id=r["id"],

@@ -7,7 +7,7 @@ from typing import List, Optional, Tuple
 
 from app.db.repositories.song_repo import SongRepository
 from app.db.repositories.repertoire_repo import RepertoireRepository
-from app.models.song import Song, SongStanza, SongCard, Repertoire, RepertoireItem
+from app.models.song import Song, SongStanza, SongCard, Repertoire, RepertoireItem, SongPlayStat
 from app.models.projection import OverlayContent, OverlayType
 from app.services.projection_service import ProjectionService
 
@@ -28,9 +28,17 @@ class SongService:
         self.repertoire_repo = repertoire_repo or RepertoireRepository()
 
     # ---------------- CATÁLOGO DE MÚSICAS ----------------
-    def list_songs(self, search: str = "") -> List[Song]:
-        """Lista todas as músicas do catálogo com busca textual."""
-        return self.repo.list_all(search)
+    def list_songs(self, search: str = "", artist: Optional[str] = None) -> List[Song]:
+        """Lista todas as músicas do catálogo com busca textual e filtro opcional por artista."""
+        return self.repo.list_all(search, artist=artist)
+
+    def list_artists(self) -> List[str]:
+        """Lista os artistas distintos cadastrados no catálogo."""
+        return self.repo.list_artists()
+
+    def has_songs_without_artist(self) -> bool:
+        """Indica se existem músicas sem artista definido."""
+        return self.repo.has_songs_without_artist()
 
     def get_song(self, song_id: int) -> Optional[Song]:
         """Recupera uma música e todas as suas estrofes."""
@@ -156,6 +164,18 @@ class SongService:
         """Copia repertório de uma data anterior para a data de hoje."""
         hoje = datetime.date.today().isoformat()
         return self.repertoire_repo.copy_repertoire(source_date, hoje)
+
+    def set_repertoire_item_played(self, item_id: int, played: bool) -> None:
+        """Marca ou desmarca um item do repertório como tocado."""
+        self.repertoire_repo.set_item_played(item_id, played)
+
+    def get_played_stats(self, year: int, month: Optional[int] = None) -> List[SongPlayStat]:
+        """Retorna estatísticas das músicas mais tocadas no ano ou mês/ano informado."""
+        return self.repertoire_repo.get_played_stats(year, month=month)
+
+    def list_played_years(self) -> List[int]:
+        """Retorna os anos que possuem registros de músicas tocadas."""
+        return self.repertoire_repo.list_played_years()
 
     # ---------------- CARDS NAVEGÁVEIS E PROJEÇÃO ----------------
     def generate_song_cards(self, song: Song) -> List[SongCard]:

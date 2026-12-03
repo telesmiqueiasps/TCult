@@ -28,7 +28,7 @@ def temp_db(tmp_path):
 
 def test_migrations_applied(temp_db):
     version = run_migrations()
-    assert version == 6
+    assert version == 7
 
 
 def test_presentation_and_slides_crud(temp_db):

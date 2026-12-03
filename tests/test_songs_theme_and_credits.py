@@ -39,7 +39,12 @@ def app_instance():
 
 
 @pytest.fixture
-def clean_services():
+def clean_services(tmp_path):
+    from app.db.connection import set_custom_db_path
+    from app.db.migrations import run_migrations
+
+    set_custom_db_path(tmp_path / "test_songs_theme.db")
+    run_migrations()
     song_repo = SongRepository()
     repertoire_repo = RepertoireRepository()
     settings_repo = SettingsRepository()
@@ -272,3 +277,121 @@ def test_theme_qss_strings():
     assert ".btn-danger" in dark_qss
     assert ".btn-warning" in dark_qss
     assert ".btn-edit" in dark_qss
+
+
+def test_catalog_artist_filter_general_and_specific(app_instance, clean_services):
+    """Testa filtro de catálogo por Geral, por artista específico, Sem artista e busca combinada."""
+    from app.ui.pages.songs_page import SongsPage
+
+    song_service, projection_service, settings_repo = clean_services
+    song_service.create_song("Alfa", "Aline Barros", "C", [("estrofe", "A")])
+    song_service.create_song("Beta", "Aline Barros", "D", [("estrofe", "B")])
+    song_service.create_song("Gama", "Fernandinho", "G", [("estrofe", "G")])
+    song_service.create_song("Hino Anônimo", None, None, [("estrofe", "H")])
+
+    page = SongsPage(song_service, projection_service, settings_repo)
+
+    # Geral mostra todas as músicas cadastradas (4)
+    assert page.combo_artist_filter.currentData() == ""
+    assert page.list_catalog.count() == 4
+
+    # Filtra por Aline Barros -> 2 músicas
+    idx_aline = page.combo_artist_filter.findData("Aline Barros")
+    assert idx_aline >= 0
+    page.combo_artist_filter.setCurrentIndex(idx_aline)
+    assert page.list_catalog.count() == 2
+
+    # Combina filtro de artista com busca textual
+    page.txt_search.setText("Beta")
+    assert page.list_catalog.count() == 1
+    assert "Beta" in page.list_catalog.item(0).text()
+
+    # Limpa busca e filtra por Fernandinho -> 1 música
+    page.txt_search.setText("")
+    idx_fern = page.combo_artist_filter.findData("Fernandinho")
+    assert idx_fern >= 0
+    page.combo_artist_filter.setCurrentIndex(idx_fern)
+    assert page.list_catalog.count() == 1
+    assert "Gama" in page.list_catalog.item(0).text()
+
+    # Filtra por Sem artista -> 1 música
+    idx_no_artist = page.combo_artist_filter.findData("__NO_ARTIST__")
+    assert idx_no_artist >= 0
+    page.combo_artist_filter.setCurrentIndex(idx_no_artist)
+    assert page.list_catalog.count() == 1
+    assert "Hino Anônimo" in page.list_catalog.item(0).text()
+
+    # Volta para Geral -> todas as 4
+    page.combo_artist_filter.setCurrentIndex(0)
+    assert page.list_catalog.count() == 4
+
+
+def test_repertoire_played_toggle_and_monthly_yearly_stats(app_instance, clean_services):
+    """Testa marcação de música tocada no repertório e estatísticas por mês e por ano."""
+    from app.ui.pages.songs_page import SongsPage, PLAYED_REPERTOIRE_BG_COLOR
+    from app.ui.widgets.song_stats_dialog import SongStatsDialog
+
+    song_service, projection_service, settings_repo = clean_services
+    s1 = song_service.create_song("Porque Ele Vive", "Harpa Cristã", "G", [("estrofe", "Deus enviou")])
+    s2 = song_service.create_song("Quão Grande É o Meu Deus", "Soraya Moraes", "C", [("estrofe", "Com esplendor")])
+    s3 = song_service.create_song("Não Tocada", "Autor X", "D", [("estrofe", "Texto")])
+
+    # Repertórios em meses diferentes de 2026
+    r_jan1 = song_service.get_repertoire_for_date("2026-01-04")
+    r_jan2 = song_service.get_repertoire_for_date("2026-01-18")
+    r_fev1 = song_service.get_repertoire_for_date("2026-02-08")
+
+    it_jan1_s1 = song_service.add_song_to_repertoire(r_jan1.id, s1)
+    it_jan1_s2 = song_service.add_song_to_repertoire(r_jan1.id, s2)
+    it_jan1_s3 = song_service.add_song_to_repertoire(r_jan1.id, s3)
+    it_jan2_s1 = song_service.add_song_to_repertoire(r_jan2.id, s1)
+    it_fev1_s2 = song_service.add_song_to_repertoire(r_fev1.id, s2)
+    it_fev1_s1 = song_service.add_song_to_repertoire(r_fev1.id, s1)
+
+    # Marca via UI em 2026-01-04
+    page = SongsPage(song_service, projection_service, settings_repo)
+    page.load_repertoire_for_date("2026-01-04")
+    page.list_repertoire.setCurrentRow(0)
+    assert page.btn_toggle_played.isEnabled() is True
+    assert page.btn_toggle_played.text() == "✓ Marcar como tocada"
+
+    page.btn_toggle_played.click()
+    assert page.list_repertoire.item(0).text().startswith("✓ 1.")
+    assert page.list_repertoire.item(0).background().color() == PLAYED_REPERTOIRE_BG_COLOR
+    assert page.btn_toggle_played.text() == "Desmarcar tocada"
+
+    # Marca demais execuções (s3 permanece não tocada)
+    song_service.set_repertoire_item_played(it_jan1_s2, True)
+    song_service.set_repertoire_item_played(it_jan2_s1, True)
+    song_service.set_repertoire_item_played(it_fev1_s2, True)
+    song_service.set_repertoire_item_played(it_fev1_s1, True)
+    assert it_jan1_s1 > 0 and it_jan1_s3 > 0
+
+    # Estatísticas de Janeiro/2026: s1=2x, s2=1x (s3 não aparece)
+    jan_stats = song_service.get_played_stats(2026, month=1)
+    assert [(st.titulo, st.vezes_tocada) for st in jan_stats] == [
+        ("Porque Ele Vive", 2),
+        ("Quão Grande É o Meu Deus", 1),
+    ]
+
+    # Estatísticas do Ano 2026: s1=3x, s2=2x
+    year_stats = song_service.get_played_stats(2026, month=None)
+    assert [(st.titulo, st.vezes_tocada) for st in year_stats] == [
+        ("Porque Ele Vive", 3),
+        ("Quão Grande É o Meu Deus", 2),
+    ]
+
+    # Valida o diálogo de estatísticas nos modos Por Mês e Por Ano
+    dlg = SongStatsDialog(song_service)
+    dlg.combo_year.setCurrentIndex(dlg.combo_year.findData(2026))
+    dlg.rb_month.setChecked(True)
+    dlg.combo_month.setCurrentIndex(dlg.combo_month.findData(1))
+    assert dlg.table.rowCount() == 2
+    assert dlg.table.item(0, 1).text() == "Porque Ele Vive"
+    assert dlg.table.item(0, 3).text() == "2"
+
+    dlg.rb_year.setChecked(True)
+    assert dlg.combo_month.isHidden() is True
+    assert dlg.table.rowCount() == 2
+    assert dlg.table.item(0, 3).text() == "3"
+    assert dlg.table.item(1, 3).text() == "2"

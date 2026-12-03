@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import List, Optional
 from app.db.connection import get_connection
-from app.models.song import Repertoire, RepertoireItem, Song, SongStanza
+from app.models.song import Repertoire, RepertoireItem, Song, SongPlayStat, SongStanza
 
 
 class RepertoireRepository:
@@ -63,6 +63,7 @@ class RepertoireRepository:
             cursor.execute(
                 """
                 SELECT ri.id AS item_id, ri.repertorio_id, ri.musica_id, ri.ordem,
+                       COALESCE(ri.tocada, 0) AS tocada,
                        m.id AS m_id, m.titulo, m.autor, m.tom_opcional, m.criado_em
                 FROM repertorio_itens ri
                 JOIN musicas m ON m.id = ri.musica_id
@@ -106,9 +107,73 @@ class RepertoireRepository:
                         musica_id=r["musica_id"],
                         ordem=r["ordem"],
                         musica=song,
+                        tocada=bool(r["tocada"]),
                     )
                 )
             return itens
+
+    def set_item_played(self, item_id: int, played: bool) -> None:
+        """Marca ou desmarca um item do repertório como tocado."""
+        with get_connection() as conn:
+            conn.execute(
+                "UPDATE repertorio_itens SET tocada = ? WHERE id = ?;",
+                (1 if played else 0, item_id),
+            )
+
+    def get_played_stats(self, year: int, month: Optional[int] = None) -> List[SongPlayStat]:
+        """Retorna o ranking das músicas mais tocadas no ano ou no mês/ano informado."""
+        prefix = f"{year:04d}-{month:02d}-%" if month is not None else f"{year:04d}-%"
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                """
+                SELECT m.id AS musica_id,
+                       m.titulo,
+                       m.autor,
+                       COUNT(ri.id) AS vezes_tocada,
+                       MAX(r.data) AS ultima_data
+                FROM repertorio_itens ri
+                JOIN repertorios r ON r.id = ri.repertorio_id
+                JOIN musicas m ON m.id = ri.musica_id
+                WHERE COALESCE(ri.tocada, 0) = 1
+                  AND r.data LIKE ?
+                GROUP BY m.id, m.titulo, m.autor
+                ORDER BY vezes_tocada DESC, ultima_data DESC, m.titulo COLLATE NOCASE ASC;
+                """,
+                (prefix,),
+            )
+            return [
+                SongPlayStat(
+                    musica_id=r["musica_id"],
+                    titulo=r["titulo"],
+                    autor=r["autor"],
+                    vezes_tocada=r["vezes_tocada"],
+                    ultima_data=r["ultima_data"],
+                )
+                for r in cursor.fetchall()
+            ]
+
+    def list_played_years(self) -> List[int]:
+        """Retorna os anos distintos que possuem músicas marcadas como tocadas (ordem decrescente)."""
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                """
+                SELECT DISTINCT SUBSTR(r.data, 1, 4) AS ano
+                FROM repertorio_itens ri
+                JOIN repertorios r ON r.id = ri.repertorio_id
+                WHERE COALESCE(ri.tocada, 0) = 1
+                  AND LENGTH(r.data) >= 4
+                ORDER BY ano DESC;
+                """
+            )
+            years: List[int] = []
+            for row in cursor.fetchall():
+                try:
+                    years.append(int(row["ano"]))
+                except (TypeError, ValueError):
+                    pass
+            return years
 
     def add_song(self, repertorio_id: int, musica_id: int) -> int:
         """Adiciona uma música ao final do repertório."""
