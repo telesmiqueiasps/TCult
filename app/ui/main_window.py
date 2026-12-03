@@ -151,6 +151,24 @@ class MainWindow(QMainWindow):
         else:
             logger.warning("Nenhum arquivo de logotipo encontrado em resources/icons/.")
 
+        if hasattr(self, "lbl_slogan"):
+            if theme_mode == "dark":
+                slogan_color = "#ffffff"
+                divider_color = "rgba(255, 255, 255, 0.28)"
+            else:
+                slogan_color = "#2563eb"
+                divider_color = "rgba(37, 99, 235, 0.32)"
+            self.lbl_slogan.setStyleSheet(
+                f"color: {slogan_color}; "
+                f"font-family: 'Bahnschrift', 'Trebuchet MS', 'Segoe UI', sans-serif; "
+                f"font-size: 17px; "
+                f"font-weight: 700; "
+                f"letter-spacing: 0.6px; "
+                f"border-left: 1px solid {divider_color}; "
+                f"padding-left: 12px; "
+                f"margin-left: 4px;"
+            )
+
     def apply_theme(self, theme_mode: str) -> None:
         """Aplica a folha de estilos do tema (claro ou escuro) na aplicação."""
         from PySide6.QtWidgets import QApplication
@@ -178,11 +196,14 @@ class MainWindow(QMainWindow):
         top_bar.setContentsMargins(4, 2, 4, 4)
         top_bar.setSpacing(8)
 
-        # 1. Canto esquerdo: APENAS a imagem do logotipo (sem texto de marca nem versão)
+        # 1. Canto esquerdo: Logotipo + slogan dinâmico conforme o tema
         self.lbl_logo = QLabel(self)
+        self.lbl_slogan = QLabel("Projeção sem complicação", self)
+        self.lbl_slogan.setAlignment(Qt.AlignVCenter | Qt.AlignLeft)
         current_theme = self.settings_repo.get(CONFIG_KEY_THEME_MODE, DEFAULT_THEME_MODE)
         self._update_header_logo(current_theme)
         top_bar.addWidget(self.lbl_logo)
+        top_bar.addWidget(self.lbl_slogan)
 
         # Espaço flexível
         top_bar.addStretch(1)

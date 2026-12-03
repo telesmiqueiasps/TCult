@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 from typing import Callable, List, Optional
 
-import fitz  # PyMuPDF
 from PySide6.QtCore import QObject, QThread, Signal
 
 from app.core.constants import DEFAULT_RENDER_DPI
@@ -54,6 +53,7 @@ class PdfService:
             presentation_name = path.stem
 
         try:
+            import fitz  # PyMuPDF (import tardio para acelerar inicialização do TeleLy)
             doc = fitz.open(str(path))
         except Exception as e:
             logger.error("Falha ao abrir PDF %s: %s", path, e)

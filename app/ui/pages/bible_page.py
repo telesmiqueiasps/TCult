@@ -595,6 +595,9 @@ class BiblePage(QWidget):
             self.lbl_footer_status.setStyleSheet("color: #888899; font-size: 11px;")
 
     def _seed_sample_verses_if_empty(self) -> None:
+        # Evita revalidar as 4 Bíblias no startup se o main.py já garantiu versões instaladas
+        if self.bible_service.list_versions():
+            return
         try:
             counts = install_embedded_bibles()
             if counts:
