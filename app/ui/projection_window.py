@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Optional
+from typing import Callable, Optional
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QSize, QRect
@@ -36,12 +36,19 @@ class ProjectionWindow(QWidget):
         projection_service: ProjectionService,
         settings_repo: SettingsRepository,
         parent: Optional[QWidget] = None,
+        on_navigate_forward: Optional[Callable[[], None]] = None,
+        on_navigate_backward: Optional[Callable[[], None]] = None,
+        on_space_pressed: Optional[Callable[[], None]] = None,
     ):
         super().__init__(parent)
         self.projection_service = projection_service
         self.settings_repo = settings_repo
+        self._on_navigate_forward = on_navigate_forward
+        self._on_navigate_backward = on_navigate_backward
+        self._on_space_pressed = on_space_pressed
 
         self.setWindowTitle("TeleLy - Projeção (Telão)")
+        self.setAttribute(Qt.WA_ShowWithoutActivating, True)
         self.setMouseTracking(True)
 
         ico_path = get_icon_path("logo.ico")
@@ -191,9 +198,26 @@ class ProjectionWindow(QWidget):
             self.projection_service.toggle_blackout()
         elif key == Qt.Key_W:
             self.projection_service.toggle_whiteout()
-        elif key in (Qt.Key_Right, Qt.Key_PageDown, Qt.Key_Space):
+        elif key == Qt.Key_Right:
+            if self._on_navigate_forward:
+                self._on_navigate_forward()
+            else:
+                self.projection_service.next_slide()
+        elif key == Qt.Key_Left:
+            if self._on_navigate_backward:
+                self._on_navigate_backward()
+            else:
+                self.projection_service.previous_slide()
+        elif key == Qt.Key_Space:
+            if self._on_space_pressed:
+                self._on_space_pressed()
+            elif self._on_navigate_forward:
+                self._on_navigate_forward()
+            else:
+                self.projection_service.next_slide()
+        elif key == Qt.Key_PageDown:
             self.projection_service.next_slide()
-        elif key in (Qt.Key_Left, Qt.Key_PageUp):
+        elif key == Qt.Key_PageUp:
             self.projection_service.previous_slide()
         else:
             super().keyPressEvent(event)
@@ -213,14 +237,21 @@ class ProjectionMirrorWindow(QWidget):
         projection_service: ProjectionService,
         settings_repo: Optional[SettingsRepository] = None,
         parent: Optional[QWidget] = None,
+        on_navigate_forward: Optional[Callable[[], None]] = None,
+        on_navigate_backward: Optional[Callable[[], None]] = None,
+        on_space_pressed: Optional[Callable[[], None]] = None,
     ):
         super().__init__(parent)
         self.projection_service = projection_service
         self.settings_repo = settings_repo
+        self._on_navigate_forward = on_navigate_forward
+        self._on_navigate_backward = on_navigate_backward
+        self._on_space_pressed = on_space_pressed
 
         aspect_w, aspect_h = self._get_target_aspect_ratio()
         aspect_label = f"{aspect_w}:{aspect_h}"
         self.setWindowTitle(f"TeleLy - Janela de Teste / Espelho ({aspect_label})")
+        self.setAttribute(Qt.WA_ShowWithoutActivating, True)
 
         # Proporção fiel ao monitor configurado do projetor
         base_w = 960
@@ -316,6 +347,27 @@ class ProjectionMirrorWindow(QWidget):
             self.projection_service.toggle_blackout()
         elif key == Qt.Key_W:
             self.projection_service.toggle_whiteout()
+        elif key == Qt.Key_Right:
+            if self._on_navigate_forward:
+                self._on_navigate_forward()
+            else:
+                self.projection_service.next_slide()
+        elif key == Qt.Key_Left:
+            if self._on_navigate_backward:
+                self._on_navigate_backward()
+            else:
+                self.projection_service.previous_slide()
+        elif key == Qt.Key_Space:
+            if self._on_space_pressed:
+                self._on_space_pressed()
+            elif self._on_navigate_forward:
+                self._on_navigate_forward()
+            else:
+                self.projection_service.next_slide()
+        elif key == Qt.Key_PageDown:
+            self.projection_service.next_slide()
+        elif key == Qt.Key_PageUp:
+            self.projection_service.previous_slide()
         else:
             super().keyPressEvent(event)
 

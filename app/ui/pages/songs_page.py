@@ -46,6 +46,7 @@ from app.services.song_service import SongService
 from app.services.song_txt_parser import import_parsed_songs, parse_song_txt_file
 from app.services.projection_service import ProjectionService
 from app.ui.widgets.background_dialog import BackgroundDialog
+from app.ui.widgets.flow_layout import FlowLayout, create_toolbar_group
 from app.ui.widgets.new_song_choice_dialog import NewSongChoiceDialog
 from app.ui.widgets.txt_import_dialogs import (
     DuplicateSongDialog,
@@ -255,6 +256,7 @@ class SongCardButton(QFrame):
         self.is_active = is_active
         self.setFixedSize(185, 120)
         self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.ClickFocus)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 6, 8, 6)
@@ -346,41 +348,42 @@ class SongsPage(QWidget):
         main_layout.setContentsMargins(10, 10, 10, 10)
         main_layout.setSpacing(6)
 
-        # 1. Barra de Topo: Data do Repertório, Ações, Controles de Fonte e Fundo
-        top_bar = QHBoxLayout()
-        top_bar.setSpacing(8)
+        # 1. Barra de Topo Responsiva: Data do Repertório, Ações, Controles de Fonte e Fundo
+        top_bar = FlowLayout(h_spacing=8, v_spacing=6)
 
         lbl_date = QLabel("Repertório:")
         lbl_date.setStyleSheet("font-weight: bold;")
-        top_bar.addWidget(lbl_date)
 
         self.date_picker = QDateEdit()
         self.date_picker.setCalendarPopup(True)
         self.date_picker.setDate(QDate.currentDate())
+        self.date_picker.setMinimumWidth(118)
         self.date_picker.dateChanged.connect(self._on_date_changed)
-        top_bar.addWidget(self.date_picker)
 
         self.btn_today = QPushButton("Hoje")
         self.btn_today.clicked.connect(self._on_today_clicked)
-        top_bar.addWidget(self.btn_today)
 
         self.btn_copy_today = QPushButton("Copiar para Hoje")
         self.btn_copy_today.setToolTip("Copia as músicas do repertório desta data para o repertório de hoje")
         self.btn_copy_today.clicked.connect(self._on_copy_to_today)
-        top_bar.addWidget(self.btn_copy_today)
 
-        top_bar.addSpacing(10)
+        repertoire_group = create_toolbar_group(
+            lbl_date,
+            self.date_picker,
+            self.btn_today,
+            self.btn_copy_today,
+            spacing=6,
+            parent=self,
+        )
+        top_bar.addWidget(repertoire_group)
 
         self.btn_new_song = QPushButton("+ Nova Música")
         self.btn_new_song.setProperty("class", "btn-primary")
         self.btn_new_song.clicked.connect(self._on_new_song_clicked)
         top_bar.addWidget(self.btn_new_song)
 
-        top_bar.addSpacing(12)
-
         # Controles de Fonte (Requisito 4 e 6)
         lbl_font = QLabel("Fonte:")
-        top_bar.addWidget(lbl_font)
 
         self.btn_font_minus = QPushButton("A-")
         self.btn_font_minus.setProperty("class", "btn-font-step")
@@ -390,12 +393,10 @@ class SongsPage(QWidget):
         self.btn_font_minus.setAutoRepeatDelay(400)
         self.btn_font_minus.setAutoRepeatInterval(80)
         self.btn_font_minus.clicked.connect(self._on_font_minus)
-        top_bar.addWidget(self.btn_font_minus)
 
         self.lbl_font_val = QLabel(f"{self._font_size} pt")
         self.lbl_font_val.setStyleSheet("font-weight: bold; min-width: 48px;")
         self.lbl_font_val.setAlignment(Qt.AlignCenter)
-        top_bar.addWidget(self.lbl_font_val)
 
         self.btn_font_plus = QPushButton("A+")
         self.btn_font_plus.setProperty("class", "btn-font-step")
@@ -405,12 +406,21 @@ class SongsPage(QWidget):
         self.btn_font_plus.setAutoRepeatDelay(400)
         self.btn_font_plus.setAutoRepeatInterval(80)
         self.btn_font_plus.clicked.connect(self._on_font_plus)
-        top_bar.addWidget(self.btn_font_plus)
 
         self.btn_font_reset = QPushButton("Padrão")
         self.btn_font_reset.setToolTip("Restaura o tamanho padrão (46 pt)")
         self.btn_font_reset.clicked.connect(self._on_font_reset)
-        top_bar.addWidget(self.btn_font_reset)
+
+        font_group = create_toolbar_group(
+            lbl_font,
+            self.btn_font_minus,
+            self.lbl_font_val,
+            self.btn_font_plus,
+            self.btn_font_reset,
+            spacing=5,
+            parent=self,
+        )
+        top_bar.addWidget(font_group)
 
         # Botão Plano de Fundo (Requisito 8)
         self.btn_background = QPushButton("Fundo...")
@@ -422,8 +432,6 @@ class SongsPage(QWidget):
         self.btn_stats.setToolTip("Ver ranking das músicas mais tocadas por mês e por ano")
         self.btn_stats.clicked.connect(self._on_stats_clicked)
         top_bar.addWidget(self.btn_stats)
-
-        top_bar.addStretch(1)
 
         self.btn_hide_overlay = QPushButton("Voltar ao Slide (Esc)")
         self.btn_hide_overlay.setStyleSheet("background-color: #f59e0b; color: #ffffff; font-weight: bold; border-radius: 4px; padding: 6px 12px;")
@@ -1073,6 +1081,9 @@ class SongsPage(QWidget):
 
         if 0 <= card_index < self.list_stanzas_detail.count():
             self.list_stanzas_detail.setCurrentRow(card_index)
+
+        if self.txt_search.hasFocus():
+            self.list_stanzas_detail.setFocus()
 
         self.song_service.project_card(self._current_song, card)
 

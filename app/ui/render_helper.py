@@ -220,7 +220,39 @@ def build_bible_overlay_html(corpo: str, text_hex: str, para_spacing: int) -> st
             p_html = f'<p style="margin: 0; padding-bottom: {para_spacing}px; color: {text_hex};">{html.escape(line)}</p>'
         paragraphs.append(p_html)
 
-    return f'<div style="text-align: center; line-height: 1.35;">{"".join(paragraphs)}</div>'
+    return f'<div style="text-align: center; line-height: 1.35; font-weight: bold;">{"".join(paragraphs)}</div>'
+
+
+def fit_song_font_no_wrap(
+    text: str,
+    max_width: int,
+    max_height: int,
+    start_px: int,
+    min_px: int,
+    step_px: int = 1,
+) -> QFont:
+    """Ajusta a fonte em negrito da música para respeitar exatamente as quebras de linha salvas (sem word-wrap)."""
+    font = QFont("Segoe UI")
+    font.setBold(True)
+    px = max(min_px, start_px)
+    font.setPixelSize(px)
+
+    lines = text.splitlines() or [text]
+    step = max(1, step_px)
+    unconstrained = QRect(0, 0, 100000, 100000)
+
+    while px > min_px:
+        metrics = QFontMetrics(font)
+        max_line_w = max((metrics.horizontalAdvance(line) for line in lines), default=0)
+        bounding = metrics.boundingRect(unconstrained, Qt.AlignCenter, text)
+        needed_w = max(max_line_w, bounding.width())
+        needed_h = bounding.height()
+        if needed_w <= max_width and needed_h <= max_height:
+            break
+        px = max(min_px, px - step)
+        font.setPixelSize(px)
+
+    return font
 
 
 def render_overlay_box(
@@ -332,7 +364,7 @@ def render_overlay_box(
             )
             painter.drawText(title_rect, Qt.AlignCenter | Qt.TextWordWrap, clean_title)
 
-            author_font = QFont("Segoe UI", max(14, int(h * 0.040)))
+            author_font = QFont("Segoe UI", max(14, int(h * 0.040)), QFont.Bold)
             painter.setFont(author_font)
             painter.setPen(effective_text_color)
             author_rect = QRect(
@@ -405,9 +437,10 @@ def render_overlay_box(
             safe_rect.bottom() - body_top,
         )
 
-    # 4. Ajuste Dinâmico e Proteção de Estouro de Fonte
+    # 4. Ajuste Dinâmico e Proteção de Estouro de Fonte (sempre em Negrito / Bold)
     target_font_px = max(14, int(h * (font_size / 1080.0)))
     body_font = QFont("Segoe UI")
+    body_font.setBold(True)
     body_font.setPixelSize(target_font_px)
     min_allowed_px = max(10, int(h * 0.018))
 
@@ -440,21 +473,23 @@ def render_overlay_box(
         painter.restore()
 
     else:
-        # Músicas: Ajuste dinâmico e desenho de estrofe
-        metrics = QFontMetrics(body_font)
-        while target_font_px > min_allowed_px:
-            bounding = metrics.boundingRect(text_rect, Qt.AlignCenter | Qt.TextWordWrap, overlay.corpo)
-            if bounding.height() <= text_rect.height() and bounding.width() <= text_rect.width():
-                break
-            target_font_px -= max(1, int(h * 0.004))
-            body_font.setPixelSize(target_font_px)
-            metrics = QFontMetrics(body_font)
+        # Músicas: Negrito + respeito estrito às quebras de linha da música (sem word-wrap)
+        song_min_px = max(8, int(h * 0.012))
+        song_step_px = max(1, int(h * 0.003))
+        body_font = fit_song_font_no_wrap(
+            overlay.corpo,
+            max_width=text_rect.width(),
+            max_height=text_rect.height(),
+            start_px=target_font_px,
+            min_px=song_min_px,
+            step_px=song_step_px,
+        )
 
         painter.setFont(body_font)
         painter.setPen(effective_text_color)
         painter.drawText(
             text_rect,
-            Qt.AlignCenter | Qt.TextWordWrap,
+            Qt.AlignCenter,
             overlay.corpo,
         )
 

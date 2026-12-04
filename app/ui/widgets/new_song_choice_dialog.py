@@ -3,10 +3,11 @@ from __future__ import annotations
 
 from typing import Optional
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QIcon
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWidgets import (
     QDialog,
+    QFrame,
     QVBoxLayout,
     QHBoxLayout,
     QLabel,
@@ -23,6 +24,7 @@ class NewSongChoiceDialog(QDialog):
     CHOICE_MANUAL = "manual"
     CHOICE_WEB = "web"
     CHOICE_TXT = "txt"
+    TXT_SONGS_SITE_URL = "https://mytelely.netlify.app/musicas/"
 
     def __init__(self, parent: Optional[QWidget] = None):
         super().__init__(parent)
@@ -70,6 +72,40 @@ class NewSongChoiceDialog(QDialog):
         )
         layout.addWidget(self.btn_txt)
 
+        # Link para baixar músicas prontas em .txt no site do TeleLy
+        site_box = QFrame(self)
+        site_box.setObjectName("txt_site_box")
+        site_box.setStyleSheet("""
+            #txt_site_box {
+                background-color: rgba(37, 99, 235, 0.08);
+                border: 1px solid rgba(37, 99, 235, 0.30);
+                border-radius: 8px;
+            }
+        """)
+        site_layout = QHBoxLayout(site_box)
+        site_layout.setContentsMargins(12, 10, 12, 10)
+        site_layout.setSpacing(10)
+
+        self.lbl_txt_site_link = QLabel(
+            f"<b>Baixe músicas prontas em .txt para importar:</b><br>"
+            f"<a href='{self.TXT_SONGS_SITE_URL}' style='color: #2563eb; text-decoration: underline;'>"
+            f"{self.TXT_SONGS_SITE_URL}</a>",
+            site_box,
+        )
+        self.lbl_txt_site_link.setTextFormat(Qt.RichText)
+        self.lbl_txt_site_link.setOpenExternalLinks(True)
+        self.lbl_txt_site_link.setWordWrap(True)
+        self.lbl_txt_site_link.setStyleSheet("font-size: 12px; border: none; background: transparent;")
+        site_layout.addWidget(self.lbl_txt_site_link, stretch=1)
+
+        self.btn_open_txt_site = QPushButton("Abrir site", site_box)
+        self.btn_open_txt_site.setCursor(Qt.PointingHandCursor)
+        self.btn_open_txt_site.setToolTip(f"Abre {self.TXT_SONGS_SITE_URL} no navegador padrão")
+        self.btn_open_txt_site.clicked.connect(self._open_txt_songs_site)
+        site_layout.addWidget(self.btn_open_txt_site)
+
+        layout.addWidget(site_box)
+
         # Botão Cancelar
         footer = QHBoxLayout()
         footer.addStretch(1)
@@ -98,6 +134,9 @@ class NewSongChoiceDialog(QDialog):
         """)
         btn.clicked.connect(lambda: self._select(choice))
         return btn
+
+    def _open_txt_songs_site(self) -> None:
+        QDesktopServices.openUrl(QUrl(self.TXT_SONGS_SITE_URL))
 
     def _select(self, choice: str) -> None:
         self.selected_choice = choice

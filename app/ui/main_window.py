@@ -5,8 +5,8 @@ import logging
 import sys
 from typing import Optional
 
-from PySide6.QtCore import Qt, QSize, QEvent, QObject
-from PySide6.QtGui import QIcon, QKeySequence, QShortcut, QKeyEvent, QPixmap
+from PySide6.QtCore import Qt, QSize, QEvent, QObject, QTimer
+from PySide6.QtGui import QGuiApplication, QIcon, QKeySequence, QShortcut, QKeyEvent, QPixmap
 from PySide6.QtWidgets import (
     QMainWindow,
     QWidget,
@@ -224,7 +224,7 @@ class MainWindow(QMainWindow):
         top_bar.addSpacing(6)
 
         self.lbl_projection_status = QLabel("Telão: DESATIVADO")
-        self.lbl_projection_status.setStyleSheet("color: #94a3b8; font-weight: 600; font-size: 11px;")
+        self.lbl_projection_status.setStyleSheet("color: #94a3b8; font-weight: 600; font-size: 11px; padding-right: 4px;")
         top_bar.addWidget(self.lbl_projection_status)
 
         root_layout.addLayout(top_bar)
@@ -496,21 +496,45 @@ class MainWindow(QMainWindow):
         else:
             self._open_test_mirror_window()
 
-    def _open_test_mirror_window(self) -> None:
+    def _open_test_mirror_window(self, preserve_operator_focus: bool = False) -> None:
         if self.mirror_window is None:
             self.mirror_window = ProjectionMirrorWindow(
                 self.projection_service,
                 settings_repo=self.settings_repo,
+                on_navigate_forward=self._on_navigate_forward,
+                on_navigate_backward=self._on_navigate_backward,
+                on_space_pressed=self._on_space_pressed,
             )
         self.mirror_window.show()
         self.mirror_window.raise_()
-        self.mirror_window.activateWindow()
+        if not preserve_operator_focus:
+            self.mirror_window.activateWindow()
+
+    def _restore_operator_focus(self, previous_focus: Optional[QWidget] = None) -> None:
+        """Mantém o foco de teclado na janela do operador ao abrir o telão em segundo monitor."""
+        if not self.isVisible():
+            return
+        self.activateWindow()
+        if previous_focus is not None:
+            try:
+                if previous_focus.isVisible() and previous_focus.window() is self:
+                    previous_focus.setFocus()
+            except RuntimeError:
+                pass
 
     def _open_projection_window(self, source: str = "slides") -> None:
+        from PySide6.QtWidgets import QApplication
+        prev_focus = QApplication.focusWidget()
+        if prev_focus is not None and prev_focus.window() is not self:
+            prev_focus = None
+
         if self.projection_window is None:
             self.projection_window = ProjectionWindow(
                 self.projection_service,
                 self.settings_repo,
+                on_navigate_forward=self._on_navigate_forward,
+                on_navigate_backward=self._on_navigate_backward,
+                on_space_pressed=self._on_space_pressed,
             )
             self.projection_window.destroyed.connect(self._on_projection_window_destroyed)
 
@@ -523,7 +547,12 @@ class MainWindow(QMainWindow):
             self.settings_repo.get(CONFIG_KEY_ALWAYS_OPEN_TEST_WINDOW, "false").lower() == "true"
         )
         if always_open_mirror:
-            self._open_test_mirror_window()
+            self._open_test_mirror_window(preserve_operator_focus=True)
+
+        # Em configuração multi-monitor (telão dedicado), devolve foco ao console do operador
+        if len(QGuiApplication.screens()) > 1:
+            self._restore_operator_focus(prev_focus)
+            QTimer.singleShot(0, lambda w=prev_focus: self._restore_operator_focus(w))
 
     def _close_projection_window(self) -> None:
         if self.projection_service.is_live:

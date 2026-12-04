@@ -44,6 +44,7 @@ from app.services.video_service import (
     VideoThumbnailExtractor,
 )
 from app.ui.render_helper import compute_media_rects
+from app.ui.widgets.flow_layout import FlowLayout
 
 logger = logging.getLogger("telely.videos_page")
 
@@ -128,9 +129,8 @@ class VideosPage(QWidget):
         main_layout.setContentsMargins(10, 10, 10, 10)
         main_layout.setSpacing(8)
 
-        # 1. Barra Superior
-        top_bar = QHBoxLayout()
-        top_bar.setSpacing(8)
+        # 1. Barra Superior (responsiva)
+        top_bar = FlowLayout(h_spacing=8, v_spacing=6)
 
         self.btn_import = QPushButton("Importar Vídeos")
         import_icon = get_icon_path("importar.png")
@@ -144,6 +144,7 @@ class VideosPage(QWidget):
 
         self.txt_search = QLineEdit()
         self.txt_search.setPlaceholderText("Buscar vídeo por nome...")
+        self.txt_search.setMinimumWidth(180)
         self.txt_search.setMaximumWidth(280)
         self.txt_search.textChanged.connect(lambda _: self.refresh_videos())
         top_bar.addWidget(self.txt_search)
@@ -161,8 +162,6 @@ class VideosPage(QWidget):
         self.btn_delete.setToolTip("Remove o vídeo selecionado da biblioteca (Delete)")
         self.btn_delete.clicked.connect(self._on_delete_clicked)
         top_bar.addWidget(self.btn_delete)
-
-        top_bar.addStretch(1)
 
         self.btn_hide_overlay = QPushButton("Voltar ao Slide (Esc)")
         self.btn_hide_overlay.setStyleSheet(

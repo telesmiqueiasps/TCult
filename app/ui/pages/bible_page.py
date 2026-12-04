@@ -46,6 +46,7 @@ from app.services.bible_seed_installer import install_embedded_bibles
 from app.services.bible_importer import JsonBibleImporter
 from app.ui.widgets.background_dialog import BackgroundDialog
 from app.ui.widgets.bible_search_modal import BibleQuickSearchModal
+from app.ui.widgets.flow_layout import FlowLayout, create_toolbar_group
 
 logger = logging.getLogger("tcult.bible_page")
 
@@ -172,8 +173,9 @@ class BiblePage(QWidget):
 
         # 1. Faixa Superior: Histórico de Leituras por Data com Chips (sem emojis)
         history_box = QFrame()
+        history_box.setObjectName("bible_history_box")
         history_box.setStyleSheet("""
-            QFrame {
+            #bible_history_box {
                 border: 1px solid rgba(140, 150, 170, 0.25);
                 border-radius: 6px;
                 padding: 3px;
@@ -187,12 +189,13 @@ class BiblePage(QWidget):
         hist_top_row.setSpacing(8)
 
         lbl_hist = QLabel("Histórico:")
-        lbl_hist.setStyleSheet("font-weight: bold; color: #2563eb; font-size: 11px;")
+        lbl_hist.setStyleSheet("font-weight: bold; color: #2563eb; font-size: 11px; border: none; background: transparent;")
         hist_top_row.addWidget(lbl_hist)
 
         self.date_picker = QDateEdit()
         self.date_picker.setCalendarPopup(True)
         self.date_picker.setDate(QDate.currentDate())
+        self.date_picker.setMinimumWidth(118)
         self.date_picker.dateChanged.connect(self._on_history_date_changed)
         hist_top_row.addWidget(self.date_picker)
 
@@ -231,30 +234,31 @@ class BiblePage(QWidget):
 
         main_layout.addWidget(history_box)
 
-        # 2. Barra de Ferramentas / Referência Rápida / Fontes / Fundo (sem emojis)
-        tools_bar = QHBoxLayout()
-        tools_bar.setSpacing(8)
+        # 2. Barra de Ferramentas Responsiva (quebra automaticamente em telas menores sem cortar botões)
+        tools_bar = FlowLayout(h_spacing=8, v_spacing=6)
 
         # Seletor de Versão (ocultado no modo Leitura Alternada para evitar confusão)
         self.lbl_version = QLabel("Versão:")
-        tools_bar.addWidget(self.lbl_version)
         self.combo_version = QComboBox()
+        self.combo_version.setMinimumWidth(210)
+        self.combo_version.setSizeAdjustPolicy(QComboBox.AdjustToContents)
         self.combo_version.currentIndexChanged.connect(self._on_version_changed)
-        tools_bar.addWidget(self.combo_version)
+        self.version_group = create_toolbar_group(self.lbl_version, self.combo_version, spacing=6, parent=self)
+        tools_bar.addWidget(self.version_group)
 
         # Botão Leitura Alternada (Ímpares = Dirigente / Pares = Congregação)
         self.btn_alternating = QPushButton("Leitura Alternada")
         self.btn_alternating.setCheckable(True)
         self.btn_alternating.setCursor(Qt.PointingHandCursor)
         self.btn_alternating.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Fixed)
-        self.btn_alternating.setMinimumWidth(138)
+        self.btn_alternating.setMinimumWidth(142)
         self.btn_alternating.setToolTip(
             "Alterna automaticamente entre duas versões da Bíblia:\n"
             "Versículos ímpares (Dirigente) e versículos pares (Congregação)."
         )
         self.btn_alternating.setStyleSheet("""
             QPushButton {
-                padding: 4px 12px;
+                padding: 5px 12px;
                 font-weight: 600;
             }
             QPushButton:checked {
@@ -267,39 +271,40 @@ class BiblePage(QWidget):
         self.btn_alternating.toggled.connect(self._on_alternating_toggled)
         tools_bar.addWidget(self.btn_alternating)
 
-        tools_bar.addSpacing(8)
-
         # Referência Rápida (Atalhos Ctrl+L e F6 gerenciados pela MainWindow)
         lbl_quick = QLabel("Ref. Rápida (Ctrl+L):")
         lbl_quick.setStyleSheet("font-weight: bold; color: #3d5afe;")
-        tools_bar.addWidget(lbl_quick)
 
         self.txt_quick_book = QuickSearchLineEdit()
         self.txt_quick_book.setPlaceholderText("Livro (ex: jo, sl, 1co)")
-        self.txt_quick_book.setFixedWidth(145)
+        self.txt_quick_book.setFixedWidth(148)
         self.txt_quick_book.textChanged.connect(self._on_quick_book_text_changed)
         self.txt_quick_book.tab_or_enter_pressed.connect(self._on_quick_book_confirmed)
         self.txt_quick_book.space_or_digit_pressed.connect(self._on_quick_book_space_or_digit)
-        tools_bar.addWidget(self.txt_quick_book)
 
         self.txt_quick_chapter = QuickSearchLineEdit()
         self.txt_quick_chapter.setPlaceholderText("Cap.")
-        self.txt_quick_chapter.setFixedWidth(50)
+        self.txt_quick_chapter.setFixedWidth(60)
         self.txt_quick_chapter.textChanged.connect(self._on_quick_chapter_text_changed)
         self.txt_quick_chapter.tab_or_enter_pressed.connect(lambda: self.txt_quick_verse.setFocus())
-        tools_bar.addWidget(self.txt_quick_chapter)
 
         self.txt_quick_verse = QuickSearchLineEdit()
         self.txt_quick_verse.setPlaceholderText("Vers.")
-        self.txt_quick_verse.setFixedWidth(55)
+        self.txt_quick_verse.setFixedWidth(62)
         self.txt_quick_verse.tab_or_enter_pressed.connect(self._on_quick_verse_confirmed)
-        tools_bar.addWidget(self.txt_quick_verse)
 
-        tools_bar.addSpacing(10)
+        quick_ref_group = create_toolbar_group(
+            lbl_quick,
+            self.txt_quick_book,
+            self.txt_quick_chapter,
+            self.txt_quick_verse,
+            spacing=5,
+            parent=self,
+        )
+        tools_bar.addWidget(quick_ref_group)
 
         # Controles de Tamanho de Fonte (A- e A+ com largura mínima de 44px e auto-repeat)
         lbl_font = QLabel("Fonte:")
-        tools_bar.addWidget(lbl_font)
 
         self.btn_font_minus = QPushButton("A-")
         self.btn_font_minus.setProperty("class", "btn-font-step")
@@ -308,12 +313,10 @@ class BiblePage(QWidget):
         self.btn_font_minus.setAutoRepeatDelay(400)
         self.btn_font_minus.setAutoRepeatInterval(100)
         self.btn_font_minus.clicked.connect(self._on_font_minus)
-        tools_bar.addWidget(self.btn_font_minus)
 
         self.lbl_font_val = QLabel(f"{self._font_size} pt")
         self.lbl_font_val.setStyleSheet("font-weight: bold; min-width: 48px;")
         self.lbl_font_val.setAlignment(Qt.AlignCenter)
-        tools_bar.addWidget(self.lbl_font_val)
 
         self.btn_font_plus = QPushButton("A+")
         self.btn_font_plus.setProperty("class", "btn-font-step")
@@ -322,19 +325,26 @@ class BiblePage(QWidget):
         self.btn_font_plus.setAutoRepeatDelay(400)
         self.btn_font_plus.setAutoRepeatInterval(100)
         self.btn_font_plus.clicked.connect(self._on_font_plus)
-        tools_bar.addWidget(self.btn_font_plus)
 
         self.btn_font_reset = QPushButton("Padrão")
         self.btn_font_reset.setToolTip(f"Restaura o tamanho padrão ({DEFAULT_BIBLE_FONT_SIZE} pt)")
         self.btn_font_reset.clicked.connect(self._on_font_reset)
-        tools_bar.addWidget(self.btn_font_reset)
+
+        font_group = create_toolbar_group(
+            lbl_font,
+            self.btn_font_minus,
+            self.lbl_font_val,
+            self.btn_font_plus,
+            self.btn_font_reset,
+            spacing=5,
+            parent=self,
+        )
+        tools_bar.addWidget(font_group)
 
         # Botão Plano de Fundo (sem emojis)
         self.btn_background = QPushButton("Plano de Fundo...")
         self.btn_background.clicked.connect(self._on_background_clicked)
         tools_bar.addWidget(self.btn_background)
-
-        tools_bar.addStretch(1)
 
         # Botão Importar Externa (sem emojis)
         self.btn_import_external = QPushButton("Importar Bíblia...")
@@ -352,16 +362,16 @@ class BiblePage(QWidget):
 
         # 2b. Faixa de Configuração da Leitura Alternada (visível apenas quando ativada)
         self.alternating_bar = QFrame()
+        self.alternating_bar.setObjectName("bible_alternating_bar")
         self.alternating_bar.setStyleSheet("""
-            QFrame {
+            #bible_alternating_bar {
                 background-color: rgba(37, 99, 235, 0.08);
                 border: 1px solid rgba(37, 99, 235, 0.35);
                 border-radius: 6px;
             }
         """)
-        alt_layout = QHBoxLayout(self.alternating_bar)
-        alt_layout.setContentsMargins(10, 5, 10, 5)
-        alt_layout.setSpacing(10)
+        alt_layout = FlowLayout(self.alternating_bar, margin=0, h_spacing=10, v_spacing=6)
+        alt_layout.setContentsMargins(10, 6, 10, 6)
 
         lbl_alt_title = QLabel("Leitura Alternada:")
         lbl_alt_title.setStyleSheet("font-weight: bold; color: #2563eb; border: none; background: transparent;")
@@ -369,21 +379,19 @@ class BiblePage(QWidget):
 
         lbl_odd = QLabel("Ímpares (Dirigente):")
         lbl_odd.setStyleSheet("font-weight: 600; border: none; background: transparent;")
-        alt_layout.addWidget(lbl_odd)
-
         self.combo_odd_version = QComboBox()
-        self.combo_odd_version.setMinimumWidth(180)
+        self.combo_odd_version.setMinimumWidth(190)
+        self.combo_odd_version.setSizeAdjustPolicy(QComboBox.AdjustToContents)
         self.combo_odd_version.currentIndexChanged.connect(self._on_alternating_versions_changed)
-        alt_layout.addWidget(self.combo_odd_version)
+        alt_layout.addWidget(create_toolbar_group(lbl_odd, self.combo_odd_version, spacing=6, parent=self.alternating_bar))
 
         lbl_even = QLabel("Pares (Congregação):")
         lbl_even.setStyleSheet("font-weight: 600; border: none; background: transparent;")
-        alt_layout.addWidget(lbl_even)
-
         self.combo_even_version = QComboBox()
-        self.combo_even_version.setMinimumWidth(180)
+        self.combo_even_version.setMinimumWidth(190)
+        self.combo_even_version.setSizeAdjustPolicy(QComboBox.AdjustToContents)
         self.combo_even_version.currentIndexChanged.connect(self._on_alternating_versions_changed)
-        alt_layout.addWidget(self.combo_even_version)
+        alt_layout.addWidget(create_toolbar_group(lbl_even, self.combo_even_version, spacing=6, parent=self.alternating_bar))
 
         self.btn_swap_alternating = QPushButton("⇄ Inverter")
         self.btn_swap_alternating.setCursor(Qt.PointingHandCursor)
@@ -391,7 +399,6 @@ class BiblePage(QWidget):
         self.btn_swap_alternating.clicked.connect(self._on_swap_alternating_versions)
         alt_layout.addWidget(self.btn_swap_alternating)
 
-        alt_layout.addStretch(1)
         self.alternating_bar.setVisible(False)
         main_layout.addWidget(self.alternating_bar)
 
@@ -657,6 +664,7 @@ class BiblePage(QWidget):
 
     def _on_alternating_toggled(self, checked: bool) -> None:
         self._alternating_mode = bool(checked)
+        self.version_group.setVisible(not self._alternating_mode)
         self.lbl_version.setVisible(not self._alternating_mode)
         self.combo_version.setVisible(not self._alternating_mode)
         self.alternating_bar.setVisible(self._alternating_mode)
@@ -1115,10 +1123,12 @@ class BiblePage(QWidget):
                     role_label=self._resolve_role_label(selected_verses),
                 )
                 self.refresh_history_chips()
+                self.list_verses.setFocus()
             return
 
         if not v_text.isdigit():
             self._on_project_verse()
+            self.list_verses.setFocus()
             return
 
         v_num = int(v_text)
@@ -1128,6 +1138,7 @@ class BiblePage(QWidget):
 
         if current_selected == v_num:
             self._on_project_verse()
+            self.list_verses.setFocus()
         else:
             self._highlight_verse_number(v_num)
 
