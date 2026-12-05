@@ -59,7 +59,7 @@ class NewSongChoiceDialog(QDialog):
         # Cartão 2: Pesquisar na web
         self.btn_web = self._create_option_card(
             title="Pesquisar na web",
-            description="Busca a letra no navegador embutido e permite selecionar o texto para cadastrar.",
+            description="Abre a busca no navegador padrão e importa a letra copiada diretamente para o cadastro.",
             choice=self.CHOICE_WEB,
         )
         layout.addWidget(self.btn_web)

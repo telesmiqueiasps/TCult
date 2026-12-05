@@ -37,6 +37,10 @@ Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortugue
 [Tasks]
 Name: "desktopicon"; Description: "Criar atalho na Área de Trabalho"; GroupDescription: "Atalhos adicionais:"; Flags: checkedonce
 
+[InstallDelete]
+; Remove bibliotecas antigas de versões anteriores (ex.: QtWebEngine/QML) sem afetar dados em %APPDATA%\TeleLy
+Type: filesandordirs; Name: "{app}\_internal"
+
 [Files]
 ; Detecta automaticamente se o build do PyInstaller foi --onedir (dist\TeleLy\) ou --onefile (dist\TeleLy.exe)
 #if FileExists("dist\TeleLy\TeleLy.exe")

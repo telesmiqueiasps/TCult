@@ -8,6 +8,10 @@ __pycache__/
 build/
 dist/
 
+# Inno Setup
+installer_output/
+TeleLy_Setup_*.exe
+
 # Testing
 .pytest_cache/
 .coverage

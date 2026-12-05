@@ -23,27 +23,10 @@ O PyInstaller empacota o código Python, a biblioteca Qt (PySide6) e o motor PyM
 Gera uma pasta contendo o `TeleLy.exe` e as bibliotecas necessárias. É o modo mais rápido para abrir na hora do culto:
 
 ```powershell
-pyinstaller --noconfirm --onedir --windowed `
-  --name "TeleLy" `
-  --icon "resources/icons/logo.ico" `
-  --collect-all "PySide6" `
-  --collect-all "fitz" `
-  --hidden-import "PySide6.QtMultimedia" `
-  --hidden-import "PySide6.QtMultimediaWidgets" `
-  --hidden-import "PySide6.QtWebEngineWidgets" `
-  --hidden-import "PySide6.QtWebEngineCore" `
-  --hidden-import "PySide6.QtWebChannel" `
-  --hidden-import "PySide6.QtPositioning" `
-  --add-data "resources/bibles_seed.db;resources" `
-  --add-data "resources/icons;resources/icons" `
-  --add-data "scripts/generate_sample_pdf.py;scripts" `
-  main.py
-```
-
-Ou usando o arquivo spec dedicado:
-```powershell
 pyinstaller --noconfirm TeleLy.spec
 ```
+
+O `TeleLy.spec` já está otimizado: empacota apenas os módulos Qt efetivamente utilizados (`QtCore`, `QtGui`, `QtWidgets`, `QtMultimedia`, `QtMultimediaWidgets` e backend FFmpeg), o motor `PyMuPDF` (`fitz`) e os recursos do sistema, removendo o Chromium (`QtWebEngine`), ferramentas de desenvolvimento do Qt, QML e traduções de outros idiomas para manter o executável enxuto e rápido.
 
 O executável final ficará em:
 `dist/TeleLy/TeleLy.exe`
