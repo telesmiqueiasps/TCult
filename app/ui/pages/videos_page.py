@@ -26,12 +26,15 @@ from PySide6.QtWidgets import (
 )
 
 from app.core.constants import (
+    CONFIG_KEY_THEME_MODE,
+    DEFAULT_THEME_MODE,
     MEDIA_FIT_MODE_CONTAIN,
     MEDIA_FIT_MODE_COVER,
     VIDEO_ON_END_CLOSE,
     VIDEO_ON_END_HOLD,
     VIDEO_ON_END_LOOP,
 )
+from app.ui.icons_lucide import lucide_icon
 from app.core.paths import get_icon_path
 from app.db.repositories.settings_repo import SettingsRepository
 from app.models.media import VideoItem
@@ -123,6 +126,31 @@ class VideosPage(QWidget):
         self._init_ui()
         self._connect_signals()
         self.refresh_videos()
+        current_theme = self.settings_repo.get(CONFIG_KEY_THEME_MODE, DEFAULT_THEME_MODE)
+        self.update_theme_icons(current_theme)
+
+    def update_theme_icons(self, theme_mode: str) -> None:
+        """Atualiza os ícones Lucide SVG da aba Vídeos conforme o tema ativo."""
+        icon_color = "#e4e4e7" if theme_mode == "dark" else "#334155"
+        muted_color = "#a1a1aa" if theme_mode == "dark" else "#475569"
+        sz = QSize(15, 15)
+
+        self.btn_import.setIcon(lucide_icon("upload", color="#ffffff", size=15))
+        self.btn_import.setIconSize(sz)
+        self.btn_fit_mode.setIcon(lucide_icon("maximize-2", color=icon_color, size=15))
+        self.btn_fit_mode.setIconSize(sz)
+        self.btn_delete.setIcon(lucide_icon("trash", color=muted_color, size=15))
+        self.btn_delete.setIconSize(sz)
+        play_icon = "pause" if "Pausar" in self.btn_play_pause.text() else "play"
+        self.btn_play_pause.setIcon(lucide_icon(play_icon, color="#ffffff", size=15))
+        self.btn_play_pause.setIconSize(sz)
+        self.btn_stop.setIcon(lucide_icon("square", color=icon_color, size=15))
+        self.btn_stop.setIconSize(sz)
+        self.btn_repeat.setIcon(lucide_icon("repeat", color=icon_color, size=15))
+        self.btn_repeat.setIconSize(sz)
+        mute_icon = "volume-x" if self.btn_mute.isChecked() else "volume-2"
+        self.btn_mute.setIcon(lucide_icon(mute_icon, color=icon_color, size=15))
+        self.btn_mute.setIconSize(sz)
 
     def _init_ui(self) -> None:
         main_layout = QVBoxLayout(self)
@@ -132,12 +160,8 @@ class VideosPage(QWidget):
         # 1. Barra Superior (responsiva)
         top_bar = FlowLayout(h_spacing=8, v_spacing=6)
 
-        self.btn_import = QPushButton("Importar Vídeos")
-        import_icon = get_icon_path("importar.png")
-        if import_icon and import_icon.exists():
-            self.btn_import.setIcon(QIcon(str(import_icon)))
-            self.btn_import.setIconSize(QSize(18, 18))
-        self.btn_import.setProperty("class", "btn-primary")
+        self.btn_import = QPushButton("Importar vídeos")
+        self.btn_import.setProperty("tipo", "primario")
         self.btn_import.setToolTip("Importa vídeos MP4 ou MOV para a biblioteca")
         self.btn_import.clicked.connect(self._on_import_clicked)
         top_bar.addWidget(self.btn_import)
@@ -150,6 +174,7 @@ class VideosPage(QWidget):
         top_bar.addWidget(self.txt_search)
 
         self.btn_fit_mode = QPushButton()
+        self.btn_fit_mode.setProperty("tipo", "neutro")
         self.btn_fit_mode.setToolTip(
             "Alterna entre Ajustar (vídeo inteiro com faixas pretas) e Preencher (cobre 100% da tela)"
         )
@@ -158,7 +183,7 @@ class VideosPage(QWidget):
         top_bar.addWidget(self.btn_fit_mode)
 
         self.btn_delete = QPushButton("Remover")
-        self.btn_delete.setProperty("class", "btn-danger")
+        self.btn_delete.setProperty("tipo", "perigo")
         self.btn_delete.setToolTip("Remove o vídeo selecionado da biblioteca (Delete)")
         self.btn_delete.clicked.connect(self._on_delete_clicked)
         top_bar.addWidget(self.btn_delete)
@@ -230,16 +255,18 @@ class VideosPage(QWidget):
         transport_row = QHBoxLayout()
         transport_row.setSpacing(8)
 
-        self.btn_play_pause = QPushButton("▶ Reproduzir (Espaço)")
-        self.btn_play_pause.setProperty("class", "btn-primary")
+        self.btn_play_pause = QPushButton("Reproduzir (Espaço)")
+        self.btn_play_pause.setProperty("tipo", "navegacao-primario")
         self.btn_play_pause.clicked.connect(self._on_play_pause_clicked)
         transport_row.addWidget(self.btn_play_pause, stretch=2)
 
-        self.btn_stop = QPushButton("■ Parar")
+        self.btn_stop = QPushButton("Parar")
+        self.btn_stop.setProperty("tipo", "neutro")
         self.btn_stop.clicked.connect(self._on_stop_clicked)
         transport_row.addWidget(self.btn_stop, stretch=1)
 
         self.btn_repeat = QPushButton("Repetir")
+        self.btn_repeat.setProperty("tipo", "neutro")
         self.btn_repeat.setCheckable(True)
         self.btn_repeat.setChecked(self.video_controller.is_repeat)
         self.btn_repeat.toggled.connect(self._on_repeat_toggled)
@@ -250,8 +277,9 @@ class VideosPage(QWidget):
         vol_row = QHBoxLayout()
         vol_row.setSpacing(8)
         self.btn_mute = QPushButton("Som")
+        self.btn_mute.setProperty("tipo", "neutro")
         self.btn_mute.setCheckable(True)
-        self.btn_mute.setFixedWidth(68)
+        self.btn_mute.setMinimumWidth(82)
         self.btn_mute.toggled.connect(self._on_mute_toggled)
         vol_row.addWidget(self.btn_mute)
 

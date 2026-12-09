@@ -353,7 +353,7 @@ def test_repertoire_played_toggle_and_monthly_yearly_stats(app_instance, clean_s
     page.load_repertoire_for_date("2026-01-04")
     page.list_repertoire.setCurrentRow(0)
     assert page.btn_toggle_played.isEnabled() is True
-    assert page.btn_toggle_played.text() == "✓ Marcar como tocada"
+    assert page.btn_toggle_played.text() == "Marcar como tocada"
 
     page.btn_toggle_played.click()
     assert page.list_repertoire.item(0).text().startswith("✓ 1.")

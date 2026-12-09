@@ -37,6 +37,7 @@ from app.services.video_player_controller import VideoPlaybackController
 from app.services.video_service import VideoService
 from app.ui.pages.bible_page import BiblePage
 from app.ui.pages.images_page import ImagesPage
+from app.ui.pages.notices_page import NoticesPage
 from app.ui.pages.settings_page import SettingsPage
 from app.ui.pages.slides_page import SlidesPage
 from app.ui.pages.songs_page import SongsPage
@@ -180,8 +181,21 @@ class MainWindow(QMainWindow):
             self.setStyleSheet(qss)
 
         self._update_header_logo(theme_mode)
+        if hasattr(self, "page_slides"):
+            self.page_slides.update_theme_icons(theme_mode)
+        if hasattr(self, "page_bible"):
+            self.page_bible.update_theme_icons(theme_mode)
+        if hasattr(self, "page_songs"):
+            self.page_songs.update_theme_icons(theme_mode)
+        if hasattr(self, "page_images"):
+            self.page_images.update_theme_icons(theme_mode)
+        if hasattr(self, "page_videos"):
+            self.page_videos.update_theme_icons(theme_mode)
+        if hasattr(self, "page_notices"):
+            self.page_notices.update_theme_icons(theme_mode)
         if hasattr(self, "page_settings"):
             self.page_settings.update_theme_logo(theme_mode)
+            self.page_settings.update_theme_icons(theme_mode)
 
     def _init_ui(self) -> None:
         central_widget = QWidget(self)
@@ -263,6 +277,11 @@ class MainWindow(QMainWindow):
             settings_repo=self.settings_repo,
             parent=self,
         )
+        self.page_notices = NoticesPage(
+            self.projection_service,
+            settings_repo=self.settings_repo,
+            parent=self,
+        )
         self.page_settings = SettingsPage(
             self.settings_repo,
             bible_repo=self.bible_service.repo,
@@ -271,6 +290,9 @@ class MainWindow(QMainWindow):
         )
         self.page_settings.theme_changed.connect(self.apply_theme)
         self.page_settings.audio_device_changed.connect(self.video_controller.set_audio_device)
+
+        # Sincroniza ícones Lucide de todas as abas com o tema inicial salvo
+        self.apply_theme(self.settings_repo.get(CONFIG_KEY_THEME_MODE, DEFAULT_THEME_MODE))
 
         # Adiciona abas tolerante a arquivos ausentes
         # Ordem: Apresentações, Bíblia, Músicas, Imagens, Vídeos, Configurações
@@ -303,6 +325,12 @@ class MainWindow(QMainWindow):
             self.tabs.addTab(self.page_videos, QIcon(str(video_icon)), "Vídeos")
         else:
             self.tabs.addTab(self.page_videos, "Vídeos")
+
+        notices_icon = get_icon_path("avisos.png")
+        if notices_icon and notices_icon.exists():
+            self.tabs.addTab(self.page_notices, QIcon(str(notices_icon)), "Avisos")
+        else:
+            self.tabs.addTab(self.page_notices, "Avisos")
 
         config_icon = get_icon_path("config.png")
         if config_icon and config_icon.exists():
@@ -369,18 +397,22 @@ class MainWindow(QMainWindow):
         self.page_bible.focus_quick_search()
 
     def _on_toggle_blackout(self) -> None:
-        if self._is_text_input_focused():
+        from PySide6.QtWidgets import QApplication
+        if self._is_text_input_focused() or QApplication.activeModalWidget() is not None:
             return
         # Na aba Bíblia, a tecla 'B' inicia a busca rápida; use Ctrl+B para tela preta
         if self.tabs.currentWidget() == self.page_bible:
+            self.page_bible.open_quick_search_modal("b")
             return
         self.projection_service.toggle_blackout()
 
     def _on_toggle_whiteout(self) -> None:
-        if self._is_text_input_focused():
+        from PySide6.QtWidgets import QApplication
+        if self._is_text_input_focused() or QApplication.activeModalWidget() is not None:
             return
         # Na aba Bíblia, a tecla 'W' inicia a busca rápida; use Ctrl+W para tela branca
         if self.tabs.currentWidget() == self.page_bible:
+            self.page_bible.open_quick_search_modal("w")
             return
         self.projection_service.toggle_whiteout()
 

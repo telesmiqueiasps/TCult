@@ -136,20 +136,20 @@ def test_songs_first_projection_arrow_navigation_works_even_from_projection_and_
     assert page._active_card_index == 1
 
 
-def test_bible_quick_verse_confirm_moves_focus_out_of_lineedit(main_window_env, qapp):
-    """Após projetar pelo campo rápido de versículo, o foco sai do QLineEdit para liberar setas."""
+def test_bible_modal_confirm_focuses_verse_list_for_arrows(main_window_env, qapp):
+    """Após confirmar uma referência no modal de busca, foco vai para list_verses e setas funcionam."""
     win = main_window_env
     win.show()
     win.tabs.setCurrentWidget(win.page_bible)
     page = win.page_bible
-    page.txt_quick_verse.setFocus()
-    page.txt_quick_verse.setText("2")
-    # 1º Enter destaca, 2º Enter projeta
-    page._on_quick_verse_confirmed()
-    page._on_quick_verse_confirmed()
+
+    book = page._current_book
+    assert book is not None
+    page._on_modal_reference_confirmed(book, 1, 2)
+    page._on_project_verse()
     qapp.processEvents()
 
-    assert not page.txt_quick_verse.hasFocus()
+    assert page.list_verses.hasFocus()
     win._on_navigate_forward()
     qapp.processEvents()
     assert "1:3" in win.projection_service.overlay.titulo

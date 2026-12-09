@@ -6,7 +6,7 @@ import logging
 from typing import Optional, List, Tuple
 
 from PySide6.QtCore import Qt, QDate, QRectF, Signal, QSize
-from PySide6.QtGui import QBrush, QColor, QFont, QKeyEvent, QDropEvent, QPainter, QPen
+from PySide6.QtGui import QBrush, QColor, QFont, QIcon, QKeyEvent, QDropEvent, QPainter, QPen
 from PySide6.QtWidgets import (
     QWidget,
     QVBoxLayout,
@@ -33,11 +33,14 @@ from PySide6.QtWidgets import (
 )
 
 from app.core.constants import (
+    CONFIG_KEY_THEME_MODE,
     DEFAULT_SONG_FONT_SIZE,
+    DEFAULT_THEME_MODE,
     MIN_FONT_SIZE,
     MAX_FONT_SIZE,
     FONT_SIZE_STEP,
 )
+from app.ui.icons_lucide import lucide_icon
 from app.db.repositories.background_repo import BackgroundRepository
 from app.db.repositories.settings_repo import SettingsRepository
 from app.models.projection import OverlayContent, OverlayType
@@ -361,9 +364,11 @@ class SongsPage(QWidget):
         self.date_picker.dateChanged.connect(self._on_date_changed)
 
         self.btn_today = QPushButton("Hoje")
+        self.btn_today.setProperty("tipo", "neutro")
         self.btn_today.clicked.connect(self._on_today_clicked)
 
-        self.btn_copy_today = QPushButton("Copiar para Hoje")
+        self.btn_copy_today = QPushButton("Copiar para hoje")
+        self.btn_copy_today.setProperty("tipo", "neutro")
         self.btn_copy_today.setToolTip("Copia as músicas do repertório desta data para o repertório de hoje")
         self.btn_copy_today.clicked.connect(self._on_copy_to_today)
 
@@ -377,66 +382,63 @@ class SongsPage(QWidget):
         )
         top_bar.addWidget(repertoire_group)
 
-        self.btn_new_song = QPushButton("+ Nova Música")
-        self.btn_new_song.setProperty("class", "btn-primary")
+        self.btn_new_song = QPushButton("Nova música")
+        self.btn_new_song.setProperty("tipo", "neutro")
         self.btn_new_song.clicked.connect(self._on_new_song_clicked)
         top_bar.addWidget(self.btn_new_song)
 
-        # Controles de Fonte (Requisito 4 e 6)
-        lbl_font = QLabel("Fonte:")
+        # Controle agrupado de Fonte: [ - | 46 pt | + ] + Padrão
+        font_stepper = QFrame(self)
+        font_stepper.setObjectName("font_stepper")
+        stepper_layout = QHBoxLayout(font_stepper)
+        stepper_layout.setContentsMargins(2, 0, 2, 0)
+        stepper_layout.setSpacing(0)
 
-        self.btn_font_minus = QPushButton("A-")
-        self.btn_font_minus.setProperty("class", "btn-font-step")
-        self.btn_font_minus.setMinimumWidth(44)
+        self.btn_font_minus = QPushButton("")
         self.btn_font_minus.setToolTip("Diminuir fonte (passo de 4 pt)")
         self.btn_font_minus.setAutoRepeat(True)
         self.btn_font_minus.setAutoRepeatDelay(400)
         self.btn_font_minus.setAutoRepeatInterval(80)
         self.btn_font_minus.clicked.connect(self._on_font_minus)
+        stepper_layout.addWidget(self.btn_font_minus)
 
         self.lbl_font_val = QLabel(f"{self._font_size} pt")
-        self.lbl_font_val.setStyleSheet("font-weight: bold; min-width: 48px;")
         self.lbl_font_val.setAlignment(Qt.AlignCenter)
+        stepper_layout.addWidget(self.lbl_font_val)
 
-        self.btn_font_plus = QPushButton("A+")
-        self.btn_font_plus.setProperty("class", "btn-font-step")
-        self.btn_font_plus.setMinimumWidth(44)
+        self.btn_font_plus = QPushButton("")
         self.btn_font_plus.setToolTip("Aumentar fonte (passo de 4 pt)")
         self.btn_font_plus.setAutoRepeat(True)
         self.btn_font_plus.setAutoRepeatDelay(400)
         self.btn_font_plus.setAutoRepeatInterval(80)
         self.btn_font_plus.clicked.connect(self._on_font_plus)
+        stepper_layout.addWidget(self.btn_font_plus)
 
         self.btn_font_reset = QPushButton("Padrão")
+        self.btn_font_reset.setProperty("tipo", "neutro")
         self.btn_font_reset.setToolTip("Restaura o tamanho padrão (46 pt)")
         self.btn_font_reset.clicked.connect(self._on_font_reset)
 
         font_group = create_toolbar_group(
-            lbl_font,
-            self.btn_font_minus,
-            self.lbl_font_val,
-            self.btn_font_plus,
+            font_stepper,
             self.btn_font_reset,
-            spacing=5,
+            spacing=6,
             parent=self,
         )
         top_bar.addWidget(font_group)
 
-        # Botão Plano de Fundo (Requisito 8)
-        self.btn_background = QPushButton("Fundo...")
+        # Botão Plano de Fundo
+        self.btn_background = QPushButton("Fundo")
+        self.btn_background.setProperty("tipo", "neutro")
         self.btn_background.clicked.connect(self._on_background_clicked)
         top_bar.addWidget(self.btn_background)
 
-        # Botão Estatísticas (músicas mais tocadas por mês e ano)
+        # Botão Estatísticas (discreto)
         self.btn_stats = QPushButton("Estatísticas")
+        self.btn_stats.setProperty("tipo", "discreto")
         self.btn_stats.setToolTip("Ver ranking das músicas mais tocadas por mês e por ano")
         self.btn_stats.clicked.connect(self._on_stats_clicked)
         top_bar.addWidget(self.btn_stats)
-
-        self.btn_hide_overlay = QPushButton("Voltar ao Slide (Esc)")
-        self.btn_hide_overlay.setStyleSheet("background-color: #f59e0b; color: #ffffff; font-weight: bold; border-radius: 4px; padding: 6px 12px;")
-        self.btn_hide_overlay.clicked.connect(self.projection_service.hide_overlay)
-        top_bar.addWidget(self.btn_hide_overlay)
 
         main_layout.addLayout(top_bar)
 
@@ -481,22 +483,22 @@ class SongsPage(QWidget):
         cat_buttons = QHBoxLayout()
         cat_buttons.setSpacing(6)
 
-        self.btn_add_to_day = QPushButton("+ Adicionar ao Dia")
-        self.btn_add_to_day.setProperty("class", "btn-success")
+        self.btn_add_to_day = QPushButton("Adicionar ao dia")
+        self.btn_add_to_day.setProperty("tipo", "primario")
         self.btn_add_to_day.clicked.connect(self._on_add_to_day_clicked)
-        cat_buttons.addWidget(self.btn_add_to_day, stretch=2)
+        cat_buttons.addWidget(self.btn_add_to_day, stretch=1)
 
-        self.btn_edit_song = QPushButton("Editar")
-        self.btn_edit_song.setProperty("class", "btn-edit")
+        self.btn_edit_song = QPushButton("")
+        self.btn_edit_song.setProperty("tipo", "icone")
         self.btn_edit_song.setToolTip("Editar música selecionada")
         self.btn_edit_song.clicked.connect(self._on_edit_catalog_song)
-        cat_buttons.addWidget(self.btn_edit_song, stretch=1)
+        cat_buttons.addWidget(self.btn_edit_song)
 
-        self.btn_delete_song = QPushButton("Excluir")
-        self.btn_delete_song.setProperty("class", "btn-danger")
+        self.btn_delete_song = QPushButton("")
+        self.btn_delete_song.setProperty("tipo", "icone-perigo")
         self.btn_delete_song.setToolTip("Excluir música selecionada do catálogo")
         self.btn_delete_song.clicked.connect(self._on_delete_catalog_song)
-        cat_buttons.addWidget(self.btn_delete_song, stretch=1)
+        cat_buttons.addWidget(self.btn_delete_song)
 
         l_cat.addLayout(cat_buttons)
 
@@ -513,26 +515,32 @@ class SongsPage(QWidget):
         l_rep.addWidget(self.lbl_rep_title)
 
         rep_tools = QHBoxLayout()
-        rep_tools.setSpacing(4)
-        self.btn_move_up = QPushButton("Subir")
+        rep_tools.setSpacing(6)
+        self.btn_move_up = QPushButton("")
+        self.btn_move_up.setProperty("tipo", "icone")
+        self.btn_move_up.setToolTip("Subir música no repertório")
         self.btn_move_up.clicked.connect(self._on_move_up)
         rep_tools.addWidget(self.btn_move_up)
 
-        self.btn_move_down = QPushButton("Descer")
+        self.btn_move_down = QPushButton("")
+        self.btn_move_down.setProperty("tipo", "icone")
+        self.btn_move_down.setToolTip("Descer música no repertório")
         self.btn_move_down.clicked.connect(self._on_move_down)
         rep_tools.addWidget(self.btn_move_down)
 
-        self.btn_remove_item = QPushButton("Excluir")
-        self.btn_remove_item.setProperty("class", "btn-danger")
-        self.btn_remove_item.setToolTip("Remover do repertório (Delete)")
-        self.btn_remove_item.clicked.connect(self._on_remove_from_repertoire)
-        rep_tools.addWidget(self.btn_remove_item)
+        rep_tools.addStretch(1)
 
         self.btn_clear_rep = QPushButton("Limpar")
-        self.btn_clear_rep.setProperty("class", "btn-warning")
+        self.btn_clear_rep.setProperty("tipo", "perigo")
         self.btn_clear_rep.setToolTip("Limpar todo o repertório do dia")
         self.btn_clear_rep.clicked.connect(self._on_clear_repertoire)
         rep_tools.addWidget(self.btn_clear_rep)
+
+        self.btn_remove_item = QPushButton("Remover")
+        self.btn_remove_item.setProperty("tipo", "perigo")
+        self.btn_remove_item.setToolTip("Remover do repertório do dia (a música continua no catálogo)")
+        self.btn_remove_item.clicked.connect(self._on_remove_from_repertoire)
+        rep_tools.addWidget(self.btn_remove_item)
 
         l_rep.addLayout(rep_tools)
 
@@ -551,7 +559,8 @@ class SongsPage(QWidget):
         self.list_repertoire.customContextMenuRequested.connect(self._show_repertoire_context_menu)
         l_rep.addWidget(self.list_repertoire, stretch=1)
 
-        self.btn_toggle_played = QPushButton("✓ Marcar como tocada")
+        self.btn_toggle_played = QPushButton("Marcar como tocada")
+        self.btn_toggle_played.setProperty("tipo", "neutro")
         self.btn_toggle_played.setEnabled(False)
         self.btn_toggle_played.setToolTip(
             "Marca ou desmarca a música selecionada no repertório como tocada (conta nas Estatísticas)"
@@ -560,18 +569,26 @@ class SongsPage(QWidget):
         l_rep.addWidget(self.btn_toggle_played)
 
         nav_rep = QHBoxLayout()
+        nav_rep.setSpacing(6)
         self.btn_prev_song = QPushButton("Anterior")
+        self.btn_prev_song.setProperty("tipo", "navegacao")
         self.btn_prev_song.clicked.connect(self._on_prev_song_clicked)
         nav_rep.addWidget(self.btn_prev_song)
 
         self.btn_next_song = QPushButton("Próxima")
+        self.btn_next_song.setProperty("tipo", "navegacao-primario")
+        self.btn_next_song.setLayoutDirection(Qt.RightToLeft)
         self.btn_next_song.clicked.connect(self._on_next_song_clicked)
         nav_rep.addWidget(self.btn_next_song)
         l_rep.addLayout(nav_rep)
 
+        # Aplica ícones Lucide SVG uniformes adaptados ao tema atual
+        current_theme = self.settings_repo.get(CONFIG_KEY_THEME_MODE, DEFAULT_THEME_MODE)
+        self.update_theme_icons(current_theme)
+
         splitter.addWidget(area_rep)
 
-        # ÁREA 3: Cards Navegáveis da Música Selecionada
+        # ÁREA 3: Detalhes e Texto das Estrofes da Música Selecionada
         area_proj = QWidget()
         l_proj = QVBoxLayout(area_proj)
         l_proj.setContentsMargins(0, 0, 0, 0)
@@ -585,30 +602,9 @@ class SongsPage(QWidget):
         self.lbl_selected_song_author.setStyleSheet("font-size: 11px; opacity: 0.8;")
         l_proj.addWidget(self.lbl_selected_song_author)
 
-        # Faixa de cards navegáveis maiores (Requisito 7)
-        lbl_cards_seq = QLabel("Faixa de Cards da Música (clique para projetar):")
-        lbl_cards_seq.setStyleSheet("font-weight: 600; font-size: 11px; margin-top: 4px;")
-        l_proj.addWidget(lbl_cards_seq)
-        l_proj.addWidget(lbl_cards_seq)
-
-        self.scroll_cards = QScrollArea()
-        self.scroll_cards.setWidgetResizable(True)
-        self.scroll_cards.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
-        self.scroll_cards.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.scroll_cards.setFixedHeight(145)
-
-        self.container_cards = QWidget()
-        self.layout_cards = QHBoxLayout(self.container_cards)
-        self.layout_cards.setContentsMargins(4, 4, 4, 4)
-        self.layout_cards.setSpacing(8)
-        self.layout_cards.addStretch(1)
-
-        self.scroll_cards.setWidget(self.container_cards)
-        l_proj.addWidget(self.scroll_cards)
-
         # Lista completa de estrofes (visão detalhada)
         lbl_detail = QLabel("Texto das Estrofes:")
-        lbl_detail.setStyleSheet("font-weight: 600; color: #d0d0e0; font-size: 11px; margin-top: 4px;")
+        lbl_detail.setStyleSheet("font-weight: 600; color: #d0d0e0; font-size: 11px; margin-top: 2px;")
         l_proj.addWidget(lbl_detail)
 
         self.list_stanzas_detail = QListWidget()
@@ -619,9 +615,55 @@ class SongsPage(QWidget):
 
         splitter.setStretchFactor(0, 3)
         splitter.setStretchFactor(1, 3)
-        splitter.setStretchFactor(2, 5)
+        splitter.setStretchFactor(2, 4)
 
-        main_layout.addWidget(splitter, stretch=1)
+        # ÁREA INFERIOR EM LARGURA TOTAL: Miniaturas dos Slides da Música (todos visíveis em grade)
+        self.cards_panel = QWidget()
+        cards_panel_layout = QVBoxLayout(self.cards_panel)
+        cards_panel_layout.setContentsMargins(0, 4, 0, 0)
+        cards_panel_layout.setSpacing(4)
+
+        cards_header_row = QHBoxLayout()
+        cards_header_row.setContentsMargins(0, 0, 0, 0)
+        cards_header_row.setSpacing(8)
+
+        lbl_cards_seq = QLabel("Miniaturas dos Slides da Música (clique para projetar):")
+        lbl_cards_seq.setStyleSheet("font-weight: 600; font-size: 11px;")
+        cards_header_row.addWidget(lbl_cards_seq)
+        cards_header_row.addStretch(1)
+
+        self._cards_minimized: bool = False
+        self._saved_vertical_sizes: List[int] = [310, 270]
+        self.btn_toggle_cards = QPushButton("Minimizar")
+        self.btn_toggle_cards.setProperty("tipo", "discreto")
+        self.btn_toggle_cards.setToolTip("Minimiza ou expande a área de miniaturas dos slides")
+        self.btn_toggle_cards.clicked.connect(self._on_toggle_cards_panel)
+        cards_header_row.addWidget(self.btn_toggle_cards)
+
+        cards_panel_layout.addLayout(cards_header_row)
+
+        self.scroll_cards = QScrollArea()
+        self.scroll_cards.setWidgetResizable(True)
+        self.scroll_cards.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.scroll_cards.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.scroll_cards.setMinimumHeight(145)
+
+        self.container_cards = QWidget()
+        self.layout_cards = FlowLayout(self.container_cards, margin=4, h_spacing=8, v_spacing=8)
+
+        self.scroll_cards.setWidget(self.container_cards)
+        cards_panel_layout.addWidget(self.scroll_cards, stretch=1)
+
+        # Splitter vertical: colunas superiores mais compactas + faixa inferior de miniaturas em largura total
+        self.vertical_splitter = QSplitter(Qt.Vertical, self)
+        self.vertical_splitter.addWidget(splitter)
+        self.vertical_splitter.addWidget(self.cards_panel)
+        self.vertical_splitter.setStretchFactor(0, 5)
+        self.vertical_splitter.setStretchFactor(1, 4)
+        self.vertical_splitter.setSizes([310, 270])
+
+        main_layout.addWidget(self.vertical_splitter, stretch=1)
+        self.update_theme_icons(self.settings_repo.get(CONFIG_KEY_THEME_MODE, DEFAULT_THEME_MODE))
 
         # 3. Barra de Status de Uma Linha no Rodapé
         self.lbl_footer_status = QLabel("● Pronto")
@@ -690,18 +732,68 @@ class SongsPage(QWidget):
             w_item.setBackground(QBrush(Qt.NoBrush))
             w_item.setToolTip(title)
 
+    def update_theme_icons(self, theme_mode: str) -> None:
+        """Atualiza a cor dos ícones Lucide SVG conforme o tema ativo ('light' ou 'dark')."""
+        icon_color = "#e4e4e7" if theme_mode == "dark" else "#334155"
+        muted_color = "#a1a1aa" if theme_mode == "dark" else "#475569"
+        primary_color = "#ffffff"
+        sz = QSize(15, 15)
+
+        icon_bindings = [
+            (self.btn_new_song, "plus", icon_color),
+            (self.btn_font_minus, "minus", icon_color),
+            (self.btn_font_plus, "plus", icon_color),
+            (self.btn_background, "image", icon_color),
+            (self.btn_stats, "bar-chart", muted_color),
+            (self.btn_add_to_day, "plus", primary_color),
+            (self.btn_edit_song, "pencil", icon_color),
+            (self.btn_delete_song, "trash", muted_color),
+            (self.btn_move_up, "arrow-up", icon_color),
+            (self.btn_move_down, "arrow-down", icon_color),
+            (self.btn_clear_rep, "eraser", muted_color),
+            (self.btn_remove_item, "trash", muted_color),
+            (self.btn_toggle_played, "check", icon_color),
+            (self.btn_prev_song, "chevron-left", icon_color),
+            (self.btn_next_song, "chevron-right", primary_color),
+        ]
+        for btn, icon_name, color in icon_bindings:
+            btn.setIcon(lucide_icon(icon_name, color=color, size=15))
+            btn.setIconSize(sz)
+        if hasattr(self, "btn_toggle_cards"):
+            toggle_icon = "chevron-up" if getattr(self, "_cards_minimized", False) else "chevron-down"
+            self.btn_toggle_cards.setIcon(lucide_icon(toggle_icon, color=muted_color, size=15))
+            self.btn_toggle_cards.setIconSize(sz)
+
+    def _on_toggle_cards_panel(self) -> None:
+        """Minimiza ou expande a área inferior de miniaturas dos slides da música."""
+        self._cards_minimized = not self._cards_minimized
+        if self._cards_minimized:
+            current_sizes = self.vertical_splitter.sizes()
+            if len(current_sizes) == 2 and current_sizes[1] > 40:
+                self._saved_vertical_sizes = current_sizes
+            self.scroll_cards.setVisible(False)
+            self.cards_panel.setMaximumHeight(38)
+            self.btn_toggle_cards.setText("Expandir")
+        else:
+            self.cards_panel.setMaximumHeight(16777215)
+            self.scroll_cards.setVisible(True)
+            self.vertical_splitter.setSizes(self._saved_vertical_sizes)
+            self.btn_toggle_cards.setText("Minimizar")
+        current_theme = self.settings_repo.get(CONFIG_KEY_THEME_MODE, DEFAULT_THEME_MODE)
+        self.update_theme_icons(current_theme)
+
     def _update_toggle_played_button(self) -> None:
         item = self.list_repertoire.currentItem()
         rep_item: Optional[RepertoireItem] = item.data(Qt.UserRole) if item else None
         if not rep_item or rep_item.id is None:
             self.btn_toggle_played.setEnabled(False)
-            self.btn_toggle_played.setText("✓ Marcar como tocada")
+            self.btn_toggle_played.setText("Marcar como tocada")
             return
         self.btn_toggle_played.setEnabled(True)
         if rep_item.tocada:
             self.btn_toggle_played.setText("Desmarcar tocada")
         else:
-            self.btn_toggle_played.setText("✓ Marcar como tocada")
+            self.btn_toggle_played.setText("Marcar como tocada")
 
     def _on_toggle_repertoire_played(self) -> None:
         item = self.list_repertoire.currentItem()
@@ -859,9 +951,9 @@ class SongsPage(QWidget):
                 self.lbl_selected_song_title.setText("Nenhuma música carregada")
                 self.lbl_selected_song_author.setText("Selecione uma música do catálogo ou do repertório")
                 self.list_stanzas_detail.clear()
-                while self.layout_cards.count() > 1:
+                while self.layout_cards.count():
                     child = self.layout_cards.takeAt(0)
-                    if child.widget():
+                    if child and child.widget():
                         child.widget().deleteLater()
 
     def _on_repertoire_dropped(self) -> None:
@@ -991,9 +1083,9 @@ class SongsPage(QWidget):
                 self.lbl_selected_song_title.setText("Nenhuma música carregada")
                 self.lbl_selected_song_author.setText("Selecione uma música do catálogo ou do repertório")
                 self.list_stanzas_detail.clear()
-                while self.layout_cards.count() > 1:
+                while self.layout_cards.count():
                     child = self.layout_cards.takeAt(0)
-                    if child.widget():
+                    if child and child.widget():
                         child.widget().deleteLater()
             self.refresh_catalog()
             self.load_repertoire_for_date(self._selected_date)
@@ -1041,16 +1133,16 @@ class SongsPage(QWidget):
         self._current_cards = self.song_service.generate_song_cards(full_song)
         self._active_card_index = -1
 
-        while self.layout_cards.count() > 1:
+        while self.layout_cards.count():
             child = self.layout_cards.takeAt(0)
-            if child.widget():
+            if child and child.widget():
                 child.widget().deleteLater()
 
         self._card_buttons = []
         for card in self._current_cards:
             btn = SongCardButton(card, is_active=False)
             btn.clicked.connect(self._on_card_clicked)
-            self.layout_cards.insertWidget(self.layout_cards.count() - 1, btn)
+            self.layout_cards.addWidget(btn)
             self._card_buttons.append(btn)
 
         self.list_stanzas_detail.clear()
@@ -1078,6 +1170,8 @@ class SongsPage(QWidget):
 
         for idx, btn in enumerate(self._card_buttons):
             btn.set_active(idx == card_index)
+        if 0 <= card_index < len(self._card_buttons):
+            self.scroll_cards.ensureWidgetVisible(self._card_buttons[card_index])
 
         if 0 <= card_index < self.list_stanzas_detail.count():
             self.list_stanzas_detail.setCurrentRow(card_index)

@@ -132,11 +132,12 @@ def test_bible_history_recording_and_no_duplicates(service_env):
     assert history1[0].capitulo == 3
     assert history1[0].versiculo_fim == 16
 
-    # 2. Projeta versículo 17 (mesmo livro e capítulo no mesmo dia) -> Atualiza no topo sem criar nova linha
+    # 2. Projeta versículo 17 (mesmo livro e capítulo no mesmo dia) -> Preserva o 1º versículo (16) sem duplicar
     bible_service.project_verse(verse2)
     history2 = bible_service.list_history_for_date(hoje)
     assert len(history2) == 1
-    assert history2[0].versiculo_fim == 17
+    assert history2[0].versiculo_inicio == 16
+    assert history2[0].versiculo_fim == 16
 
     # Limpeza do histórico
     bible_service.clear_history_for_date(hoje)

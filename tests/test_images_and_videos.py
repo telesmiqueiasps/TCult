@@ -152,6 +152,7 @@ def test_tabs_order_and_missing_icons_fallback(qapp, tmp_path):
         "Músicas",
         "Imagens",
         "Vídeos",
+        "Avisos",
         "Configurações & Telas",
     ]
     win.close()

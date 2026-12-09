@@ -255,6 +255,106 @@ def fit_song_font_no_wrap(
     return font
 
 
+def render_notice_overlay(
+    painter: QPainter,
+    w: int,
+    h: int,
+    overlay: OverlayContent,
+) -> None:
+    """Renderiza um aviso com imagem/cor de fundo, fonte, cor e posição exata configuráveis."""
+    cfg = overlay.notice_config or {}
+    overlay_rect = QRect(0, 0, w, h)
+
+    # 1. Fundo (imagem ou cor sólida)
+    bg_mode = cfg.get("bg_mode", "color")
+    bg_color = QColor(cfg.get("bg_color", "#101420"))
+    if not bg_color.isValid():
+        bg_color = QColor("#101420")
+    bg_image_path = str(cfg.get("bg_image_path") or "")
+    bg_fit_mode = cfg.get("bg_fit_mode", "cover")
+
+    drew_image = False
+    if bg_mode == "image" and bg_image_path and Path(bg_image_path).is_file():
+        bg_pixmap = QPixmap(bg_image_path)
+        if not bg_pixmap.isNull():
+            drew_image = True
+            if bg_fit_mode == "fit":
+                painter.fillRect(overlay_rect, bg_color)
+                scaled = bg_pixmap.scaled(QSize(w, h), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                painter.drawPixmap((w - scaled.width()) // 2, (h - scaled.height()) // 2, scaled)
+            else:
+                scaled = bg_pixmap.scaled(QSize(w, h), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+                src_x = (scaled.width() - w) // 2
+                src_y = (scaled.height() - h) // 2
+                painter.drawPixmap(0, 0, scaled.copy(src_x, src_y, w, h))
+
+    if not drew_image:
+        painter.fillRect(overlay_rect, bg_color)
+
+    # 2. Escurecimento opcional sobre o fundo
+    darken_percent = int(cfg.get("darken_percent", 0) or 0)
+    if darken_percent > 0:
+        darken_alpha = int(255 * (min(80, darken_percent) / 100.0))
+        painter.fillRect(overlay_rect, QColor(0, 0, 0, darken_alpha))
+
+    # 3. Retângulo exato do texto em coordenadas normalizadas (0.0..1.0)
+    box_x = max(0.0, min(0.95, float(cfg.get("box_x", 0.08))))
+    box_y = max(0.0, min(0.95, float(cfg.get("box_y", 0.25))))
+    box_w = max(0.05, min(1.0 - box_x, float(cfg.get("box_w", 0.84))))
+    box_h = max(0.05, min(1.0 - box_y, float(cfg.get("box_h", 0.50))))
+
+    text_rect = QRect(
+        int(round(w * box_x)),
+        int(round(h * box_y)),
+        max(16, int(round(w * box_w))),
+        max(16, int(round(h * box_h))),
+    )
+
+    body_text = overlay.corpo or ""
+    if not body_text.strip():
+        return
+
+    # 4. Fonte, cor e alinhamento
+    font_family = str(cfg.get("font_family") or "Segoe UI")
+    font_size_pt = max(12, min(180, int(cfg.get("font_size", 56) or 56)))
+    is_bold = bool(cfg.get("bold", True))
+    is_italic = bool(cfg.get("italic", False))
+    text_color = QColor(cfg.get("text_color", "#ffffff"))
+    if not text_color.isValid():
+        text_color = QColor("#ffffff")
+    text_color.setAlpha(255)
+
+    align_str = str(cfg.get("text_align", "center")).lower()
+    if align_str == "left":
+        h_align = Qt.AlignLeft
+    elif align_str == "right":
+        h_align = Qt.AlignRight
+    else:
+        h_align = Qt.AlignHCenter
+    flags = h_align | Qt.AlignVCenter | Qt.TextWordWrap
+
+    target_px = max(10, int(round(h * (font_size_pt / 1080.0))))
+    min_px = max(8, int(round(h * 0.012)))
+    step_px = max(1, int(round(h * 0.003)))
+
+    font = QFont(font_family)
+    font.setBold(is_bold)
+    font.setItalic(is_italic)
+    font.setPixelSize(target_px)
+
+    while target_px > min_px:
+        metrics = QFontMetrics(font)
+        bounding = metrics.boundingRect(text_rect, flags, body_text)
+        if bounding.height() <= text_rect.height() and bounding.width() <= text_rect.width():
+            break
+        target_px = max(min_px, target_px - step_px)
+        font.setPixelSize(target_px)
+
+    painter.setFont(font)
+    painter.setPen(text_color)
+    painter.drawText(text_rect, flags, body_text)
+
+
 def render_overlay_box(
     painter: QPainter,
     w: int,
@@ -267,6 +367,9 @@ def render_overlay_box(
     """Desenha o overlay em tela cheia (full-bleed, 100% da área), com fundo, safe area e fontes dinâmicas."""
     if overlay.tipo in (OverlayType.IMAGE, OverlayType.VIDEO):
         render_media_overlay(painter, w, h, overlay, video_frame=video_frame)
+        return
+    if overlay.tipo == OverlayType.NOTICE:
+        render_notice_overlay(painter, w, h, overlay)
         return
 
     settings = _get_settings()

@@ -7,9 +7,10 @@ import re
 from pathlib import Path
 from typing import Optional, List
 
-from PySide6.QtCore import Qt, QDate, Signal, QTimer, QByteArray
+from PySide6.QtCore import Qt, QDate, QEvent, QSize, Signal, QByteArray
 from PySide6.QtGui import QColor, QKeyEvent
 from PySide6.QtWidgets import (
+    QApplication,
     QWidget,
     QVBoxLayout,
     QHBoxLayout,
@@ -17,6 +18,8 @@ from PySide6.QtWidgets import (
     QLabel,
     QComboBox,
     QLineEdit,
+    QTextEdit,
+    QAbstractSpinBox,
     QPushButton,
     QListWidget,
     QListWidgetItem,
@@ -31,11 +34,14 @@ from PySide6.QtWidgets import (
 )
 
 from app.core.constants import (
+    CONFIG_KEY_THEME_MODE,
     DEFAULT_BIBLE_FONT_SIZE,
+    DEFAULT_THEME_MODE,
     MIN_FONT_SIZE,
     MAX_FONT_SIZE,
     FONT_SIZE_STEP,
 )
+from app.ui.icons_lucide import lucide_icon
 from app.db.repositories.background_repo import BackgroundRepository
 from app.db.repositories.settings_repo import SettingsRepository
 from app.models.bible import BibleVersion, BibleBook, BibleVerse, BibleHistoryEntry
@@ -88,31 +94,6 @@ class HistoryChipButton(QPushButton):
         self.clicked.connect(lambda: self.chip_clicked.emit(self.entry))
 
 
-class QuickSearchLineEdit(QLineEdit):
-    """Campo de busca com tratamento de tecla ESC para limpar texto sem fechar projeção."""
-
-    escape_pressed = Signal()
-    tab_or_enter_pressed = Signal()
-    space_or_digit_pressed = Signal(str)
-
-    def keyPressEvent(self, event: QKeyEvent) -> None:
-        if event.key() == Qt.Key_Escape:
-            self.clear()
-            self.escape_pressed.emit()
-            event.accept()
-            return
-        elif event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Tab):
-            self.tab_or_enter_pressed.emit()
-            event.accept()
-            return
-        elif event.key() == Qt.Key_Space:
-            self.space_or_digit_pressed.emit(" ")
-        elif event.text().isdigit():
-            self.space_or_digit_pressed.emit(event.text())
-
-        super().keyPressEvent(event)
-
-
 class VerseListWidget(QListWidget):
     """Lista de versículos com word-wrap e disparo de projeção com Enter."""
 
@@ -152,19 +133,17 @@ class BiblePage(QWidget):
         self._selected_verse_index: int = -1
         self._chapter_buttons: List[QPushButton] = []
         self._font_size: int = self.settings_repo.get_bible_font_size()
-
-        # Timer para avanço após 600ms de inatividade quando bater exatamente com sigla
-        self._book_timer = QTimer(self)
-        self._book_timer.setSingleShot(True)
-        self._book_timer.setInterval(600)
-        self._book_timer.timeout.connect(self._on_book_timer_timeout)
-        self._pending_exact_book: Optional[BibleBook] = None
+        self._modal_open: bool = False
 
         self._init_ui()
         self._seed_sample_verses_if_empty()
         self._load_versions()
         self.refresh_history_chips()
         self._connect_signals()
+
+        app = QApplication.instance()
+        if app is not None:
+            app.installEventFilter(self)
 
     def _init_ui(self) -> None:
         main_layout = QVBoxLayout(self)
@@ -200,19 +179,16 @@ class BiblePage(QWidget):
         hist_top_row.addWidget(self.date_picker)
 
         self.btn_today_history = QPushButton("Hoje")
+        self.btn_today_history.setProperty("tipo", "neutro")
         self.btn_today_history.clicked.connect(self._on_today_history_clicked)
         hist_top_row.addWidget(self.btn_today_history)
 
-        self.btn_clear_history = QPushButton("Limpar Dia")
+        self.btn_clear_history = QPushButton("Limpar dia")
+        self.btn_clear_history.setProperty("tipo", "perigo")
         self.btn_clear_history.clicked.connect(self._on_clear_history_clicked)
         hist_top_row.addWidget(self.btn_clear_history)
 
         hist_top_row.addStretch(1)
-
-        self.btn_hide_overlay = QPushButton("Voltar ao Slide (Esc)")
-        self.btn_hide_overlay.setStyleSheet("background-color: #f59e0b; color: #ffffff; font-weight: bold; border-radius: 4px; padding: 4px 10px;")
-        self.btn_hide_overlay.clicked.connect(self.projection_service.hide_overlay)
-        hist_top_row.addWidget(self.btn_hide_overlay)
 
         h_layout.addLayout(hist_top_row)
 
@@ -247,20 +223,15 @@ class BiblePage(QWidget):
         tools_bar.addWidget(self.version_group)
 
         # Botão Leitura Alternada (Ímpares = Dirigente / Pares = Congregação)
-        self.btn_alternating = QPushButton("Leitura Alternada")
+        self.btn_alternating = QPushButton("Leitura alternada")
+        self.btn_alternating.setProperty("tipo", "neutro")
         self.btn_alternating.setCheckable(True)
         self.btn_alternating.setCursor(Qt.PointingHandCursor)
-        self.btn_alternating.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Fixed)
-        self.btn_alternating.setMinimumWidth(142)
         self.btn_alternating.setToolTip(
             "Alterna automaticamente entre duas versões da Bíblia:\n"
             "Versículos ímpares (Dirigente) e versículos pares (Congregação)."
         )
         self.btn_alternating.setStyleSheet("""
-            QPushButton {
-                padding: 5px 12px;
-                font-weight: 600;
-            }
             QPushButton:checked {
                 background-color: #2563eb;
                 color: #ffffff;
@@ -271,90 +242,61 @@ class BiblePage(QWidget):
         self.btn_alternating.toggled.connect(self._on_alternating_toggled)
         tools_bar.addWidget(self.btn_alternating)
 
-        # Referência Rápida (Atalhos Ctrl+L e F6 gerenciados pela MainWindow)
-        lbl_quick = QLabel("Ref. Rápida (Ctrl+L):")
-        lbl_quick.setStyleSheet("font-weight: bold; color: #3d5afe;")
+        # Controle agrupado de Fonte: [ - | 42 pt | + ] + Padrão
+        font_stepper = QFrame(self)
+        font_stepper.setObjectName("font_stepper")
+        stepper_layout = QHBoxLayout(font_stepper)
+        stepper_layout.setContentsMargins(2, 0, 2, 0)
+        stepper_layout.setSpacing(0)
 
-        self.txt_quick_book = QuickSearchLineEdit()
-        self.txt_quick_book.setPlaceholderText("Livro (ex: jo, sl, 1co)")
-        self.txt_quick_book.setFixedWidth(148)
-        self.txt_quick_book.textChanged.connect(self._on_quick_book_text_changed)
-        self.txt_quick_book.tab_or_enter_pressed.connect(self._on_quick_book_confirmed)
-        self.txt_quick_book.space_or_digit_pressed.connect(self._on_quick_book_space_or_digit)
-
-        self.txt_quick_chapter = QuickSearchLineEdit()
-        self.txt_quick_chapter.setPlaceholderText("Cap.")
-        self.txt_quick_chapter.setFixedWidth(60)
-        self.txt_quick_chapter.textChanged.connect(self._on_quick_chapter_text_changed)
-        self.txt_quick_chapter.tab_or_enter_pressed.connect(lambda: self.txt_quick_verse.setFocus())
-
-        self.txt_quick_verse = QuickSearchLineEdit()
-        self.txt_quick_verse.setPlaceholderText("Vers.")
-        self.txt_quick_verse.setFixedWidth(62)
-        self.txt_quick_verse.tab_or_enter_pressed.connect(self._on_quick_verse_confirmed)
-
-        quick_ref_group = create_toolbar_group(
-            lbl_quick,
-            self.txt_quick_book,
-            self.txt_quick_chapter,
-            self.txt_quick_verse,
-            spacing=5,
-            parent=self,
-        )
-        tools_bar.addWidget(quick_ref_group)
-
-        # Controles de Tamanho de Fonte (A- e A+ com largura mínima de 44px e auto-repeat)
-        lbl_font = QLabel("Fonte:")
-
-        self.btn_font_minus = QPushButton("A-")
-        self.btn_font_minus.setProperty("class", "btn-font-step")
+        self.btn_font_minus = QPushButton("")
         self.btn_font_minus.setToolTip(f"Diminuir tamanho da fonte (-{FONT_SIZE_STEP} pt)")
         self.btn_font_minus.setAutoRepeat(True)
         self.btn_font_minus.setAutoRepeatDelay(400)
         self.btn_font_minus.setAutoRepeatInterval(100)
         self.btn_font_minus.clicked.connect(self._on_font_minus)
+        stepper_layout.addWidget(self.btn_font_minus)
 
         self.lbl_font_val = QLabel(f"{self._font_size} pt")
-        self.lbl_font_val.setStyleSheet("font-weight: bold; min-width: 48px;")
         self.lbl_font_val.setAlignment(Qt.AlignCenter)
+        stepper_layout.addWidget(self.lbl_font_val)
 
-        self.btn_font_plus = QPushButton("A+")
-        self.btn_font_plus.setProperty("class", "btn-font-step")
+        self.btn_font_plus = QPushButton("")
         self.btn_font_plus.setToolTip(f"Aumentar tamanho da fonte (+{FONT_SIZE_STEP} pt)")
         self.btn_font_plus.setAutoRepeat(True)
         self.btn_font_plus.setAutoRepeatDelay(400)
         self.btn_font_plus.setAutoRepeatInterval(100)
         self.btn_font_plus.clicked.connect(self._on_font_plus)
+        stepper_layout.addWidget(self.btn_font_plus)
 
         self.btn_font_reset = QPushButton("Padrão")
+        self.btn_font_reset.setProperty("tipo", "neutro")
         self.btn_font_reset.setToolTip(f"Restaura o tamanho padrão ({DEFAULT_BIBLE_FONT_SIZE} pt)")
         self.btn_font_reset.clicked.connect(self._on_font_reset)
 
         font_group = create_toolbar_group(
-            lbl_font,
-            self.btn_font_minus,
-            self.lbl_font_val,
-            self.btn_font_plus,
+            font_stepper,
             self.btn_font_reset,
-            spacing=5,
+            spacing=6,
             parent=self,
         )
         tools_bar.addWidget(font_group)
 
-        # Botão Plano de Fundo (sem emojis)
-        self.btn_background = QPushButton("Plano de Fundo...")
+        # Botão Plano de Fundo
+        self.btn_background = QPushButton("Fundo")
+        self.btn_background.setProperty("tipo", "neutro")
         self.btn_background.clicked.connect(self._on_background_clicked)
         tools_bar.addWidget(self.btn_background)
 
-        # Botão Importar Externa (sem emojis)
-        self.btn_import_external = QPushButton("Importar Bíblia...")
+        # Botão Importar Externa (discreto)
+        self.btn_import_external = QPushButton("Importar Bíblia")
+        self.btn_import_external.setProperty("tipo", "discreto")
         self.btn_import_external.clicked.connect(self._on_import_external_clicked)
         tools_bar.addWidget(self.btn_import_external)
 
-        # Botão Projetar Versículo (sem emojis)
-        self.btn_project = QPushButton("Projetar Versículo")
-        self.btn_project.setProperty("class", "btn-primary")
-        self.btn_project.setFixedHeight(30)
+        # Botão Projetar Versículo (único destaque azul da barra)
+        self.btn_project = QPushButton("Projetar versículo")
+        self.btn_project.setProperty("tipo", "primario")
         self.btn_project.clicked.connect(self._on_project_verse)
         tools_bar.addWidget(self.btn_project)
 
@@ -393,7 +335,8 @@ class BiblePage(QWidget):
         self.combo_even_version.currentIndexChanged.connect(self._on_alternating_versions_changed)
         alt_layout.addWidget(create_toolbar_group(lbl_even, self.combo_even_version, spacing=6, parent=self.alternating_bar))
 
-        self.btn_swap_alternating = QPushButton("⇄ Inverter")
+        self.btn_swap_alternating = QPushButton("Inverter")
+        self.btn_swap_alternating.setProperty("tipo", "neutro")
         self.btn_swap_alternating.setCursor(Qt.PointingHandCursor)
         self.btn_swap_alternating.setToolTip("Trocar as versões entre Ímpares (Dirigente) e Pares (Congregação)")
         self.btn_swap_alternating.clicked.connect(self._on_swap_alternating_versions)
@@ -401,6 +344,9 @@ class BiblePage(QWidget):
 
         self.alternating_bar.setVisible(False)
         main_layout.addWidget(self.alternating_bar)
+
+        current_theme = self.settings_repo.get(CONFIG_KEY_THEME_MODE, DEFAULT_THEME_MODE)
+        self.update_theme_icons(current_theme)
 
         # 3. Navegador Principal em 3 Colunas via QSplitter: Livros | Capítulos | Versículos
         self.splitter = QSplitter(Qt.Horizontal, self)
@@ -536,6 +482,27 @@ class BiblePage(QWidget):
         self.lbl_footer_status.setStyleSheet("color: #888899; font-size: 11px; padding: 2px;")
         main_layout.addWidget(self.lbl_footer_status)
 
+    def update_theme_icons(self, theme_mode: str) -> None:
+        """Atualiza os ícones Lucide SVG da aba Bíblia conforme o tema ativo."""
+        icon_color = "#e4e4e7" if theme_mode == "dark" else "#334155"
+        muted_color = "#a1a1aa" if theme_mode == "dark" else "#475569"
+        alt_color = "#ffffff" if self.btn_alternating.isChecked() else icon_color
+        sz = QSize(15, 15)
+
+        bindings = [
+            (self.btn_clear_history, "eraser", muted_color),
+            (self.btn_alternating, "arrow-left-right", alt_color),
+            (self.btn_font_minus, "minus", icon_color),
+            (self.btn_font_plus, "plus", icon_color),
+            (self.btn_background, "image", icon_color),
+            (self.btn_import_external, "upload", muted_color),
+            (self.btn_project, "play", "#ffffff"),
+            (self.btn_swap_alternating, "arrow-left-right", icon_color),
+        ]
+        for btn, name, color in bindings:
+            btn.setIcon(lucide_icon(name, color=color, size=15))
+            btn.setIconSize(sz)
+
     def _on_splitter_moved(self, pos: int, index: int) -> None:
         try:
             state_hex = bytes(self.splitter.saveState().toHex()).decode("utf-8")
@@ -544,43 +511,90 @@ class BiblePage(QWidget):
             logger.debug("Falha ao salvar estado do splitter: %s", e)
 
     def focus_quick_search(self) -> None:
-        """Foca o campo de busca rápida com o texto selecionado (chamado por atalhos globais Ctrl+L / F6)."""
-        self.txt_quick_book.setFocus()
-        self.txt_quick_book.selectAll()
+        """Abre o modal de busca rápida limpo (chamado por atalhos globais Ctrl+L / F6)."""
+        self.open_quick_search_modal(initial_text="")
+
+    def _should_trigger_direct_search(self, event: QKeyEvent) -> Optional[str]:
+        """Verifica se a tecla pressionada deve abrir o modal de busca rápida bíblica."""
+        if self._modal_open or not self.isVisible():
+            return None
+        if QApplication.activeModalWidget() is not None:
+            return None
+        win = self.window()
+        if win is not None and not win.isActiveWindow():
+            return None
+
+        modifiers = event.modifiers()
+        if modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier):
+            return None
+
+        focused = QApplication.focusWidget()
+        if isinstance(focused, (QLineEdit, QTextEdit, QDateEdit, QAbstractSpinBox, QComboBox)):
+            return None
+
+        text = event.text()
+        if text and len(text) == 1 and (text.isalpha() or text in ("1", "2", "3")):
+            return text
+        return None
+
+    def eventFilter(self, obj, event) -> bool:
+        """Intercepta digitação direta sempre que a aba Bíblia estiver ativa (mesmo com foco na barra de abas)."""
+        if event.type() == QEvent.KeyPress:
+            if isinstance(obj, QWidget) and obj.window() is self.window():
+                initial = self._should_trigger_direct_search(event)
+                if initial:
+                    self.open_quick_search_modal(initial_text=initial)
+                    event.accept()
+                    return True
+        return super().eventFilter(obj, event)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         """Captura digitação direta na aba Bíblia para abrir o modal de busca rápida."""
-        focused = self.focusWidget()
-        if isinstance(focused, (QLineEdit, QDateEdit, QComboBox)):
-            super().keyPressEvent(event)
-            return
-
-        text = event.text()
-        # Se for caractere alfanumérico imprimível (incluindo B e W, e números para livros como 1Co)
-        if text and (text.isalnum() or text in ("1", "2", "3")):
-            self._open_quick_search_modal(initial_text=text)
+        initial = self._should_trigger_direct_search(event)
+        if initial:
+            self.open_quick_search_modal(initial_text=initial)
             event.accept()
             return
-
         super().keyPressEvent(event)
 
-    def _open_quick_search_modal(self, initial_text: str = "") -> None:
-        if not self._current_version:
+    def open_quick_search_modal(self, initial_text: str = "") -> None:
+        """Abre sempre um modal de busca bíblica limpo, opcionalmente já com a 1ª tecla digitada."""
+        if self._modal_open or not self._current_version:
             return
 
-        modal = BibleQuickSearchModal(
-            self.bible_service,
-            self._current_version.id,
-            initial_text=initial_text,
-            parent=self,
-        )
-        modal.reference_confirmed.connect(self._on_modal_reference_confirmed)
-        modal.exec()
+        self._modal_open = True
+        try:
+            modal = BibleQuickSearchModal(
+                self.bible_service,
+                self._current_version.id,
+                initial_text=initial_text,
+                parent=self,
+            )
+            self._last_quick_search_modal = modal
+            modal.reference_confirmed.connect(
+                lambda book, chap, verse, m=modal: self._on_modal_reference_confirmed(
+                    book, chap, verse, m.selected_verse_end
+                )
+            )
+            modal.exec()
+        finally:
+            self._modal_open = False
 
-    def _on_modal_reference_confirmed(self, book: BibleBook, chapter: int, verse: Optional[int]) -> None:
+    def _open_quick_search_modal(self, initial_text: str = "") -> None:
+        self.open_quick_search_modal(initial_text=initial_text)
+
+    def _on_modal_reference_confirmed(
+        self,
+        book: BibleBook,
+        chapter: int,
+        verse: Optional[int],
+        verse_end: Optional[int] = None,
+    ) -> None:
         self._select_book_in_ui(book)
         self._select_chapter(chapter)
-        if verse is not None:
+        if verse is not None and verse_end is not None and verse_end > verse:
+            self._highlight_verse_range(verse, verse_end)
+        elif verse is not None:
             self._highlight_verse_number(verse)
         else:
             if self.list_verses.count() > 0:
@@ -668,6 +682,7 @@ class BiblePage(QWidget):
         self.lbl_version.setVisible(not self._alternating_mode)
         self.combo_version.setVisible(not self._alternating_mode)
         self.alternating_bar.setVisible(self._alternating_mode)
+        self.update_theme_icons(self.settings_repo.get(CONFIG_KEY_THEME_MODE, DEFAULT_THEME_MODE))
 
         if self._current_book:
             prev_verse_num = self._get_selected_verse_number()
@@ -920,153 +935,7 @@ class BiblePage(QWidget):
         self._on_project_verse()
         return True
 
-    # ---------------- BUSCA RÁPIDA POR TECLADO E AVANÇO AUTOMÁTICO ----------------
-    def _on_quick_book_text_changed(self, text: str) -> None:
-        self._book_timer.stop()
-        self._pending_exact_book = None
-
-        query = text.strip()
-        if not query or not self._current_version:
-            self._reset_book_filter()
-            return
-
-        # 1. Linha única com capítulo/versículo (ex: 'jo 3 16', '1co 13:4', 'sl 23')
-        ref_pattern = re.compile(r"^(.*?)(?:\s+(\d+)(?:[:.\s](\d+))?)?$")
-        match = ref_pattern.match(query)
-        if match and match.group(2):
-            book_str = match.group(1).strip()
-            chap_str = match.group(2)
-            verse_str = match.group(3)
-
-            book = self.bible_service.find_book(self._current_version.id, book_str)
-            if book:
-                self._select_book_in_ui(book)
-                self.txt_quick_chapter.blockSignals(True)
-                self.txt_quick_chapter.setText(chap_str)
-                self.txt_quick_chapter.blockSignals(False)
-
-                chap_num = int(chap_str)
-                self._select_chapter(chap_num)
-
-                if verse_str:
-                    self.txt_quick_verse.blockSignals(True)
-                    self.txt_quick_verse.setText(verse_str)
-                    self.txt_quick_verse.blockSignals(False)
-                    v_num = int(verse_str)
-                    self._highlight_verse_number(v_num)
-                return
-
-        # 2. Filtragem e contagem de correspondências em tempo real
-        vt_matches = []
-        for i in range(self.list_books_vt.count()):
-            item = self.list_books_vt.item(i)
-            b: BibleBook = item.data(Qt.UserRole)
-            matches = self._book_matches_query(b, query)
-            item.setHidden(not matches)
-            if matches:
-                vt_matches.append((item, b, "vt"))
-
-        nt_matches = []
-        for i in range(self.list_books_nt.count()):
-            item = self.list_books_nt.item(i)
-            b: BibleBook = item.data(Qt.UserRole)
-            matches = self._book_matches_query(b, query)
-            item.setHidden(not matches)
-            if matches:
-                nt_matches.append((item, b, "nt"))
-
-        total_visible = len(vt_matches) + len(nt_matches)
-
-        # Destacar visualmente na lista o primeiro candidato
-        if vt_matches:
-            self.list_books_vt.setCurrentItem(vt_matches[0][0])
-        elif nt_matches:
-            self.list_books_nt.setCurrentItem(nt_matches[0][0])
-
-        clean_q = query.lower().replace(" ", "")
-
-        # Regra Item 2: Nunca avançar com menos de 2 caracteres
-        if len(clean_q) < 2:
-            return
-
-        # Avançar imediatamente se só resta 1 único candidato com >= 2 caracteres
-        if total_visible == 1:
-            match_book = vt_matches[0][1] if vt_matches else nt_matches[0][1]
-            self._select_book_in_ui(match_book)
-            self.txt_quick_chapter.setFocus()
-            self.txt_quick_chapter.selectAll()
-            return
-
-        # Se houver correspondência exata de sigla/apelido (ex: 'jo') mas ainda houver outros candidatos
-        exact_book = self.bible_service.find_book(self._current_version.id, query)
-        if exact_book:
-            self._pending_exact_book = exact_book
-            # Timer de 600ms para avançar automaticamente se o usuário parar de digitar
-            self._book_timer.start(600)
-
-    def _on_book_timer_timeout(self) -> None:
-        """Avança para o livro com sigla exata após ~600ms de inatividade."""
-        if self._pending_exact_book:
-            self._select_book_in_ui(self._pending_exact_book)
-            self.txt_quick_chapter.setFocus()
-            self.txt_quick_chapter.selectAll()
-            self._pending_exact_book = None
-
-    def _on_quick_book_space_or_digit(self, char: str) -> None:
-        """Ao digitar espaço ou dígito, se houver livro exato pendente, confirma imediatamente."""
-        if self._pending_exact_book:
-            self._book_timer.stop()
-            book = self._pending_exact_book
-            self._pending_exact_book = None
-            self._select_book_in_ui(book)
-            self.txt_quick_chapter.setFocus()
-            if char.isdigit():
-                self.txt_quick_chapter.setText(char)
-            else:
-                self.txt_quick_chapter.selectAll()
-
-    def _on_quick_book_confirmed(self) -> None:
-        """Enter ou Tab no campo de livro confirma o livro exato ou primeiro visível."""
-        self._book_timer.stop()
-        if self._pending_exact_book:
-            self._select_book_in_ui(self._pending_exact_book)
-            self.txt_quick_chapter.setFocus()
-            self.txt_quick_chapter.selectAll()
-            self._pending_exact_book = None
-            return
-
-        for i in range(self.list_books_vt.count()):
-            item = self.list_books_vt.item(i)
-            if not item.isHidden():
-                self._select_book_in_ui(item.data(Qt.UserRole))
-                self.txt_quick_chapter.setFocus()
-                self.txt_quick_chapter.selectAll()
-                return
-
-        for i in range(self.list_books_nt.count()):
-            item = self.list_books_nt.item(i)
-            if not item.isHidden():
-                self._select_book_in_ui(item.data(Qt.UserRole))
-                self.txt_quick_chapter.setFocus()
-                self.txt_quick_chapter.selectAll()
-                return
-
-    def _book_matches_query(self, book: BibleBook, query: str) -> bool:
-        q = query.lower().strip()
-        q_no_space = q.replace(" ", "")
-        abbr_clean = book.abreviacao.lower().replace(" ", "")
-        nome_clean = book.nome.lower().replace(" ", "")
-
-        if q_no_space in abbr_clean or q_no_space in nome_clean or q in book.nome.lower():
-            return True
-        return False
-
-    def _reset_book_filter(self) -> None:
-        for i in range(self.list_books_vt.count()):
-            self.list_books_vt.item(i).setHidden(False)
-        for i in range(self.list_books_nt.count()):
-            self.list_books_nt.item(i).setHidden(False)
-
+    # ---------------- SELEÇÃO DE LIVRO E DESTAQUE DE VERSÍCULOS ----------------
     def _select_book_in_ui(self, book: BibleBook) -> None:
         self._current_book = book
         if book.testamento == "VT":
@@ -1084,64 +953,6 @@ class BiblePage(QWidget):
                     self._on_book_selected(self.list_books_nt.item(i), "nt")
                     break
 
-    def _on_quick_chapter_text_changed(self, text: str) -> None:
-        if not text.strip().isdigit() or not self._current_book:
-            return
-
-        c_num = int(text.strip())
-        total_chaps = self.bible_service.repo.get_book_chapters_count(self._current_book.id)
-
-        if 1 <= c_num <= total_chaps:
-            self._select_chapter(c_num)
-
-            # Pula para Versículo automaticamente quando o número não puder ser maior (ex: 6 em 50 capítulos)
-            if (c_num * 10) > total_chaps:
-                self.txt_quick_verse.setFocus()
-                self.txt_quick_verse.selectAll()
-
-    def _on_quick_verse_confirmed(self) -> None:
-        """Enter no campo de versículo: primeiro seleciona, segundo projeta (suporta intervalo ex: 16-18)."""
-        v_text = self.txt_quick_verse.text().strip()
-        range_match = re.match(r"^(\d+)\s*(?:-|a|à|até)\s*(\d+)$", v_text, re.IGNORECASE)
-        if range_match:
-            v_start = int(range_match.group(1))
-            v_end = int(range_match.group(2))
-            if v_start > v_end:
-                v_start, v_end = v_end, v_start
-
-            selected_verses: List[BibleVerse] = []
-            self.list_verses.clearSelection()
-            for idx in range(self.list_verses.count()):
-                item = self.list_verses.item(idx)
-                verse: BibleVerse = item.data(Qt.UserRole)
-                if verse and v_start <= verse.versiculo <= v_end:
-                    item.setSelected(True)
-                    selected_verses.append(verse)
-            if selected_verses:
-                self.bible_service.project_verses(
-                    selected_verses,
-                    role_label=self._resolve_role_label(selected_verses),
-                )
-                self.refresh_history_chips()
-                self.list_verses.setFocus()
-            return
-
-        if not v_text.isdigit():
-            self._on_project_verse()
-            self.list_verses.setFocus()
-            return
-
-        v_num = int(v_text)
-        current_selected = -1
-        if 0 <= self._selected_verse_index < len(self._current_verses):
-            current_selected = self._current_verses[self._selected_verse_index].versiculo
-
-        if current_selected == v_num:
-            self._on_project_verse()
-            self.list_verses.setFocus()
-        else:
-            self._highlight_verse_number(v_num)
-
     def _highlight_verse_number(self, verse_num: int) -> None:
         for idx in range(self.list_verses.count()):
             verse: BibleVerse = self.list_verses.item(idx).data(Qt.UserRole)
@@ -1150,6 +961,20 @@ class BiblePage(QWidget):
                 self._selected_verse_index = idx
                 self.list_verses.scrollToItem(self.list_verses.item(idx))
                 break
+
+    def _highlight_verse_range(self, v_start: int, v_end: int) -> None:
+        self.list_verses.clearSelection()
+        first_idx = -1
+        for idx in range(self.list_verses.count()):
+            item = self.list_verses.item(idx)
+            verse: BibleVerse = item.data(Qt.UserRole)
+            if verse and v_start <= verse.versiculo <= v_end:
+                item.setSelected(True)
+                if first_idx == -1:
+                    first_idx = idx
+        if first_idx >= 0:
+            self._selected_verse_index = first_idx
+            self.list_verses.scrollToItem(self.list_verses.item(first_idx))
 
     # ---------------- CONTROLE DE FONTES (20 A 150 PT, PASSO 4 PT) ----------------
     def _on_font_minus(self) -> None:

@@ -20,9 +20,10 @@ class BibleHistoryRepository:
         versiculo_fim: int,
     ) -> int:
         """Registra a projeção de um versículo ou passagem bíblica.
-        
+
         Se a mesma referência (livro + capítulo) já estiver no histórico do dia,
-        apenas atualiza os versículos e a data/hora para movê-la para o topo sem duplicar.
+        preserva o primeiro versículo projetado (referência inicial da leitura) e
+        atualiza apenas versão e data/hora para mantê-la no topo sem duplicar.
         """
         agora = datetime.datetime.now().isoformat()
         with get_connection() as conn:
@@ -43,10 +44,10 @@ class BibleHistoryRepository:
                 cursor.execute(
                     """
                     UPDATE biblia_historico 
-                    SET versao_id = ?, versiculo_inicio = ?, versiculo_fim = ?, projetado_em = ?
+                    SET versao_id = ?, projetado_em = ?
                     WHERE id = ?;
                     """,
-                    (versao_id, versiculo_inicio, versiculo_fim, agora, entry_id),
+                    (versao_id, agora, entry_id),
                 )
                 return entry_id
             else:

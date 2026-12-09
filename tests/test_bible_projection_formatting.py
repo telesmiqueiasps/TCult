@@ -145,9 +145,9 @@ def test_bible_page_quick_verse_range_and_footer(qapp, bible_env):
     page._select_book_in_ui(b_jo)
     page._select_chapter(3)
 
-    # Inserir intervalo no campo rápido e acionar enter
-    page.txt_quick_verse.setText("16-18")
-    page._on_quick_verse_confirmed()
+    # Selecionar intervalo 16-18 via confirmação do modal e projetar
+    page._on_modal_reference_confirmed(b_jo, 3, 16, 18)
+    page._on_project_verse()
 
     assert proj_service.overlay is not None
     assert proj_service.overlay.titulo == "João 3:16-18 (ARA)"
@@ -209,8 +209,8 @@ def test_alternating_reading_odd_even_versions_and_roles(qapp, bible_env):
     assert proj_service.overlay.subtitulo_topo == "Congregação"
 
     # Projeção de intervalo (1-2) combina as duas siglas no título e no rótulo
-    page.txt_quick_verse.setText("1-2")
-    page._on_quick_verse_confirmed()
+    page._on_modal_reference_confirmed(bible_env["b_jo"], 3, 1, 2)
+    page._on_project_verse()
     assert proj_service.overlay.titulo == f"João 3:1-2 ({odd_sigla} / {even_sigla})"
     assert proj_service.overlay.subtitulo_topo == "Dirigente / Congregação"
 

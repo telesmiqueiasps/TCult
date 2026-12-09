@@ -25,11 +25,14 @@ from PySide6.QtWidgets import (
 from app.core.constants import (
     CONFIG_KEY_IMAGE_FIT_MODE,
     CONFIG_KEY_PROJECTOR_SCREEN,
+    CONFIG_KEY_THEME_MODE,
     DEFAULT_PROJECTION_HEIGHT,
     DEFAULT_PROJECTION_WIDTH,
+    DEFAULT_THEME_MODE,
     MEDIA_FIT_MODE_CONTAIN,
     MEDIA_FIT_MODE_COVER,
 )
+from app.ui.icons_lucide import lucide_icon
 from app.core.paths import get_icon_path
 from app.db.repositories.settings_repo import SettingsRepository
 from app.models.media import ImageItem
@@ -76,6 +79,19 @@ class ImagesPage(QWidget):
         self._connect_signals()
         self.refresh_images()
 
+    def update_theme_icons(self, theme_mode: str) -> None:
+        """Atualiza os ícones Lucide SVG da aba Imagens conforme o tema ativo."""
+        icon_color = "#e4e4e7" if theme_mode == "dark" else "#334155"
+        muted_color = "#a1a1aa" if theme_mode == "dark" else "#475569"
+        sz = QSize(15, 15)
+
+        self.btn_import.setIcon(lucide_icon("upload", color="#ffffff", size=15))
+        self.btn_import.setIconSize(sz)
+        self.btn_fit_mode.setIcon(lucide_icon("maximize-2", color=icon_color, size=15))
+        self.btn_fit_mode.setIconSize(sz)
+        self.btn_delete.setIcon(lucide_icon("trash", color=muted_color, size=15))
+        self.btn_delete.setIconSize(sz)
+
     def _init_ui(self) -> None:
         main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(10, 10, 10, 10)
@@ -84,12 +100,8 @@ class ImagesPage(QWidget):
         # 1. Barra Superior de Ações (responsiva)
         top_bar = FlowLayout(h_spacing=8, v_spacing=6)
 
-        self.btn_import = QPushButton("Importar Imagens")
-        import_icon = get_icon_path("importar.png")
-        if import_icon and import_icon.exists():
-            self.btn_import.setIcon(QIcon(str(import_icon)))
-            self.btn_import.setIconSize(QSize(18, 18))
-        self.btn_import.setProperty("class", "btn-primary")
+        self.btn_import = QPushButton("Importar imagens")
+        self.btn_import.setProperty("tipo", "primario")
         self.btn_import.setToolTip("Importa uma ou mais imagens (PNG, JPG, JPEG) para a biblioteca")
         self.btn_import.clicked.connect(self._on_import_clicked)
         top_bar.addWidget(self.btn_import)
@@ -102,6 +114,7 @@ class ImagesPage(QWidget):
         top_bar.addWidget(self.txt_search)
 
         self.btn_fit_mode = QPushButton()
+        self.btn_fit_mode.setProperty("tipo", "neutro")
         self.btn_fit_mode.setToolTip(
             "Alterna entre Ajustar (imagem inteira com faixas pretas) e Preencher (cobre 100% da tela)"
         )
@@ -110,10 +123,13 @@ class ImagesPage(QWidget):
         top_bar.addWidget(self.btn_fit_mode)
 
         self.btn_delete = QPushButton("Remover")
-        self.btn_delete.setProperty("class", "btn-danger")
+        self.btn_delete.setProperty("tipo", "perigo")
         self.btn_delete.setToolTip("Remove a imagem selecionada da biblioteca (Delete)")
         self.btn_delete.clicked.connect(self._on_delete_clicked)
         top_bar.addWidget(self.btn_delete)
+
+        current_theme = self.settings_repo.get(CONFIG_KEY_THEME_MODE, DEFAULT_THEME_MODE)
+        self.update_theme_icons(current_theme)
 
         self.btn_hide_overlay = QPushButton("Voltar ao Slide (Esc)")
         self.btn_hide_overlay.setStyleSheet(

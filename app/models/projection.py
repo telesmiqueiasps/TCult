@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Optional
+from typing import Any, Dict, Optional
 from app.models.presentation import Slide
 
 
@@ -14,6 +14,7 @@ class OverlayType(Enum):
     TEXT = "text"
     IMAGE = "image"
     VIDEO = "video"
+    NOTICE = "notice"
 
 
 @dataclass
@@ -27,6 +28,7 @@ class OverlayContent:
     media_path: Optional[str] = None
     fit_mode: str = "fit"  # "fit" (Ajustar) | "fill" (Preencher)
     media_pixmap: Optional[object] = None  # QPixmap ou QImage pré-carregado
+    notice_config: Optional[Dict[str, Any]] = None  # Configuração de fonte, cor, fundo e posição do aviso
 
 
 @dataclass

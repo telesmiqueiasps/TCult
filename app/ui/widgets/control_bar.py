@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from typing import Optional
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QSize, Signal
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QWidget,
     QHBoxLayout,
@@ -11,6 +12,8 @@ from PySide6.QtWidgets import (
     QLabel,
     QFrame,
 )
+
+from app.ui.icons_lucide import lucide_icon
 
 
 class ControlBarWidget(QFrame):
@@ -30,14 +33,16 @@ class ControlBarWidget(QFrame):
         layout.setContentsMargins(8, 6, 8, 6)
         layout.setSpacing(10)
 
-        # 1. Navegação de slides
-        self.btn_prev = QPushButton("◄ Anterior (←)")
+        # 1. Navegação de slides (maiores: 38 px, usados ao vivo)
+        self.btn_prev = QPushButton("Anterior (←)")
+        self.btn_prev.setProperty("tipo", "navegacao")
         self.btn_prev.setToolTip("Slide anterior (Seta Esquerda / PageUp)")
         self.btn_prev.clicked.connect(self.prev_clicked.emit)
         layout.addWidget(self.btn_prev)
 
-        self.btn_next = QPushButton("Próximo ► (→)")
-        self.btn_next.setProperty("class", "btn-primary")
+        self.btn_next = QPushButton("Próximo (→)")
+        self.btn_next.setProperty("tipo", "navegacao-primario")
+        self.btn_next.setLayoutDirection(Qt.RightToLeft)
         self.btn_next.setToolTip("Próximo slide (Seta Direita / PageDown / Espaço)")
         self.btn_next.clicked.connect(self.next_clicked.emit)
         layout.addWidget(self.btn_next)
@@ -51,15 +56,15 @@ class ControlBarWidget(QFrame):
         self.spin_slide.setMinimum(1)
         self.spin_slide.setMaximum(1)
         self.spin_slide.setFixedWidth(70)
-        self.spin_slide.setFixedHeight(30)
+        self.spin_slide.setFixedHeight(32)
         layout.addWidget(self.spin_slide)
 
         self.lbl_total = QLabel("de 0")
         layout.addWidget(self.lbl_total)
 
         self.btn_goto = QPushButton("Ir")
-        self.btn_goto.setFixedWidth(42)
-        self.btn_goto.setFixedHeight(30)
+        self.btn_goto.setProperty("tipo", "neutro")
+        self.btn_goto.setFixedWidth(48)
         self.btn_goto.clicked.connect(self._on_goto_clicked)
         layout.addWidget(self.btn_goto)
 
@@ -85,31 +90,32 @@ class ControlBarWidget(QFrame):
 
         layout.addSpacing(10)
 
-        # 3. Efeitos de tela
-        self.btn_blackout = QPushButton("⬛ Tela Preta (B)")
-        self.btn_blackout.setCheckable(True)
-        self.btn_blackout.setToolTip("Escurece a tela de projeção temporariamente")
-        self.btn_blackout.clicked.connect(self.blackout_clicked.emit)
-        layout.addWidget(self.btn_blackout)
-
-        self.btn_whiteout = QPushButton("⬜ Tela Branca (W)")
-        self.btn_whiteout.setCheckable(True)
-        self.btn_whiteout.setToolTip("Exibe tela branca temporariamente")
-        self.btn_whiteout.clicked.connect(self.whiteout_clicked.emit)
-        layout.addWidget(self.btn_whiteout)
-
-        layout.addSpacing(15)
-
-        # 4. Projeção ativa (Live)
-        self.btn_live = QPushButton("▶ Iniciar Projeção")
+        # 3. Projeção ativa (Live)
+        self.btn_live = QPushButton("Iniciar Projeção")
         self.btn_live.setProperty("class", "btn-live")
+        self.btn_live.setFixedHeight(38)
         self.btn_live.setCheckable(True)
         self.btn_live.setToolTip("Abre/Fecha a janela de projeção na segunda tela")
         self.btn_live.clicked.connect(self.toggle_live_clicked.emit)
         layout.addWidget(self.btn_live)
 
+        self._is_live = False
+        self.update_theme_icons("light")
+
         # Estado inicial vazio ("de 0" e navegação desabilitada)
         self.update_slide_state(-1, 0)
+
+    def update_theme_icons(self, theme_mode: str) -> None:
+        """Atualiza os ícones Lucide SVG da barra de controle conforme o tema."""
+        icon_color = "#e4e4e7" if theme_mode == "dark" else "#334155"
+        sz = QSize(15, 15)
+        self.btn_prev.setIcon(lucide_icon("chevron-left", color=icon_color, size=15))
+        self.btn_prev.setIconSize(sz)
+        self.btn_next.setIcon(lucide_icon("chevron-right", color="#ffffff", size=15))
+        self.btn_next.setIconSize(sz)
+        live_icon_name = "square" if self._is_live else "play"
+        self.btn_live.setIcon(lucide_icon(live_icon_name, color="#ffffff", size=15))
+        self.btn_live.setIconSize(sz)
 
     def _on_goto_clicked(self) -> None:
         target_page = self.spin_slide.value() - 1
@@ -133,19 +139,21 @@ class ControlBarWidget(QFrame):
             self.btn_goto.setEnabled(False)
 
     def update_effects(self, is_blackout: bool, is_whiteout: bool) -> None:
-        """Atualiza o estado visual dos botões de efeito."""
-        self.btn_blackout.setChecked(is_blackout)
-        self.btn_whiteout.setChecked(is_whiteout)
+        """Mantido por compatibilidade (efeitos acionados por atalhos B/W e Ctrl+B/Ctrl+W)."""
+        return
 
     def update_live_state(self, is_live: bool) -> None:
         """Atualiza texto e estilo do botão de projeção ao vivo."""
+        self._is_live = is_live
         self.btn_live.setChecked(is_live)
         if is_live:
-            self.btn_live.setText("⏹ Encerrar Projeção")
+            self.btn_live.setText("Encerrar Projeção")
             self.btn_live.setProperty("class", "btn-danger")
+            self.btn_live.setIcon(lucide_icon("square", color="#ffffff", size=15))
         else:
-            self.btn_live.setText("▶ Iniciar Projeção")
+            self.btn_live.setText("Iniciar Projeção")
             self.btn_live.setProperty("class", "btn-live")
+            self.btn_live.setIcon(lucide_icon("play", color="#ffffff", size=15))
         # Força atualização do estilo
         self.btn_live.style().unpolish(self.btn_live)
         self.btn_live.style().polish(self.btn_live)

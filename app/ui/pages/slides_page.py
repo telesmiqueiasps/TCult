@@ -31,6 +31,7 @@ from app.services.pdf_service import PdfImportWorker
 from app.services.projection_service import ProjectionService
 from app.ui.widgets.live_preview_panel import LivePreviewPanel
 from app.ui.widgets.thumbnail_grid import ThumbnailGridWidget
+from app.ui.icons_lucide import lucide_icon
 from app.ui.widgets.control_bar import ControlBarWidget
 
 logger = logging.getLogger("tcult.slides_page")
@@ -72,19 +73,15 @@ class SlidesPage(QWidget):
         lbl_lib.setStyleSheet("font-weight: bold; font-size: 14px;")
         left_layout.addWidget(lbl_lib)
 
-        # Botão Importar PDF
+        # Botão Importar PDF (ação principal do painel da biblioteca)
         self.btn_import = QPushButton("Importar PDF(s)")
-        import_icon = get_icon_path("importar.png")
-        if import_icon and import_icon.exists():
-            self.btn_import.setIcon(QIcon(str(import_icon)))
-            self.btn_import.setIconSize(QSize(18, 18))
-        self.btn_import.setProperty("class", "btn-primary")
+        self.btn_import.setProperty("tipo", "primario")
         self.btn_import.clicked.connect(self._on_import_clicked)
         left_layout.addWidget(self.btn_import)
 
         # Campo de busca
         self.txt_search = QLineEdit()
-        self.txt_search.setPlaceholderText("🔍 Buscar apresentação...")
+        self.txt_search.setPlaceholderText("Buscar apresentação...")
         self.txt_search.textChanged.connect(self._on_search_changed)
         left_layout.addWidget(self.txt_search)
 
@@ -112,14 +109,14 @@ class SlidesPage(QWidget):
         btn_box = QHBoxLayout()
         btn_box.setSpacing(6)
 
-        self.btn_close_pres = QPushButton("Fechar Apresentação")
-        self.btn_close_pres.setProperty("class", "btn-warning")
+        self.btn_close_pres = QPushButton("Limpar")
+        self.btn_close_pres.setProperty("tipo", "perigo")
         self.btn_close_pres.setToolTip("Tira as miniaturas da grade e a apresentação da projeção. Ela continua no catálogo.")
         self.btn_close_pres.clicked.connect(self._on_close_presentation_clicked)
         btn_box.addWidget(self.btn_close_pres)
 
-        self.btn_delete_pres = QPushButton("Excluir do Catálogo")
-        self.btn_delete_pres.setProperty("class", "btn-danger")
+        self.btn_delete_pres = QPushButton("Excluir")
+        self.btn_delete_pres.setProperty("tipo", "perigo")
         self.btn_delete_pres.setToolTip("Exclui a apresentação selecionada do catálogo (Delete)")
         self.btn_delete_pres.clicked.connect(self._on_delete_presentation_clicked)
         btn_box.addWidget(self.btn_delete_pres)
@@ -149,8 +146,8 @@ class SlidesPage(QWidget):
 
         grid_header.addStretch(1)
 
-        self.btn_toggle_presented = QPushButton("✓ Marcar como apresentado")
-        self.btn_toggle_presented.setProperty("class", "btn-ghost")
+        self.btn_toggle_presented = QPushButton("Marcar como apresentado")
+        self.btn_toggle_presented.setProperty("tipo", "discreto")
         self.btn_toggle_presented.setToolTip(
             "Destaca suavemente a miniatura selecionada como já exibida/lida (salvo automaticamente)"
         )
@@ -200,6 +197,23 @@ class SlidesPage(QWidget):
         splitter.setStretchFactor(1, 3)
 
         main_layout.addWidget(splitter)
+        self.update_theme_icons("light")
+
+    def update_theme_icons(self, theme_mode: str) -> None:
+        """Atualiza os ícones Lucide SVG da aba Apresentações conforme o tema ativo."""
+        icon_color = "#e4e4e7" if theme_mode == "dark" else "#334155"
+        muted_color = "#a1a1aa" if theme_mode == "dark" else "#475569"
+        sz = QSize(15, 15)
+
+        self.btn_import.setIcon(lucide_icon("upload", color="#ffffff", size=15))
+        self.btn_import.setIconSize(sz)
+        self.btn_close_pres.setIcon(lucide_icon("eraser", color=muted_color, size=15))
+        self.btn_close_pres.setIconSize(sz)
+        self.btn_delete_pres.setIcon(lucide_icon("trash", color=muted_color, size=15))
+        self.btn_delete_pres.setIconSize(sz)
+        self.btn_toggle_presented.setIcon(lucide_icon("check", color=icon_color, size=15))
+        self.btn_toggle_presented.setIconSize(sz)
+        self.control_bar.update_theme_icons(theme_mode)
 
     def _connect_signals(self) -> None:
         """Conecta sinais entre a UI e o ProjectionService."""

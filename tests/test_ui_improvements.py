@@ -47,64 +47,88 @@ def test_ctrl_l_and_f6_shortcuts_focus_bible_quick_search(qapp):
     window.tabs.setCurrentWidget(window.page_slides)
     assert window.tabs.currentWidget() == window.page_slides
 
-    # Dispara a ação de Ctrl+L
-    window._on_focus_bible_quick_search()
-    qapp.processEvents()
-    assert window.tabs.currentWidget() == window.page_bible
-    assert window.page_bible.txt_quick_book.hasFocus()
+    # Dispara a ação de Ctrl+L (deve ir para a aba Bíblia e abrir o modal limpo)
+    opened_calls = []
+    from unittest.mock import patch
+    with patch.object(window.page_bible, "open_quick_search_modal", side_effect=lambda initial_text="": opened_calls.append(initial_text)):
+        window._on_focus_bible_quick_search()
+        qapp.processEvents()
+        assert window.tabs.currentWidget() == window.page_bible
+        assert opened_calls == [""]
 
-    # Preenche algo e testa que o texto fica selecionado ao focar novamente
-    window.page_bible.txt_quick_book.setText("jo")
-    window.tabs.setCurrentWidget(window.page_songs)
-    window._on_focus_bible_quick_search()
-    qapp.processEvents()
-    assert window.tabs.currentWidget() == window.page_bible
-    assert window.page_bible.txt_quick_book.hasFocus()
-    assert window.page_bible.txt_quick_book.selectedText() == "jo"
+        # Digitar imediatamente após clicar na aba Bíblia (foco ainda na QTabBar) já abre o modal
+        window.tabs.tabBar().setFocus()
+        qapp.processEvents()
+        from PySide6.QtTest import QTest
+        QTest.keyClick(window.tabs.tabBar(), Qt.Key_G)
+        qapp.processEvents()
+        assert "g" in [c.lower() for c in opened_calls]
+
+        # Digitar letra ou 1/2/3 com foco na lista de versículos também abre o modal
+        window.page_bible.list_verses.setFocus()
+        qapp.processEvents()
+        QTest.keyClick(window.page_bible.list_verses, Qt.Key_S)
+        QTest.keyClick(window.page_bible.list_verses, Qt.Key_3)
+        qapp.processEvents()
+        assert "s" in [c.lower() for c in opened_calls]
+        assert "3" in opened_calls
 
     window.close()
 
 
 def test_bible_book_advance_rules(qapp):
-    """Testa as regras de avanço no campo de livro:
+    """Testa as regras de avanço no modal de busca rápida:
     1. Nunca avançar com menos de 2 caracteres.
     2. Avançar imediatamente com único candidato (>= 2 caracteres).
     3. Sigla exata com múltiplos candidatos espera timer de 600ms ou espaço/Enter.
+    4. Sem barrinhas fixas de busca na toolbar da aba Bíblia.
     """
     proj_service = ProjectionService()
     bible_service = BibleService(projection_service=proj_service)
     settings_repo = SettingsRepository()
     page = BiblePage(bible_service, proj_service, settings_repo)
-    page.show()
-    qapp.processEvents()
+    assert not hasattr(page, "txt_quick_book")
+    assert not hasattr(page, "txt_quick_chapter")
+    assert not hasattr(page, "txt_quick_verse")
+
+    version = page._current_version
+    assert version is not None
 
     # 1. Menos de 2 caracteres: 'j' não deve avançar
-    page.txt_quick_book.setText("j")
-    qapp.processEvents()
-    assert not page.txt_quick_chapter.hasFocus()
-    assert not page._book_timer.isActive()
+    modal = BibleQuickSearchModal(bible_service, version.id, initial_text="j", parent=page)
+    assert modal._step == "book"
+    assert not modal._advance_timer.isActive()
 
     # 2. Único candidato com >= 2 caracteres: 'ap' (Apocalipse) deve avançar imediatamente
-    page.txt_quick_book.setText("ap")
-    qapp.processEvents()
-    assert page.txt_quick_chapter.hasFocus()
-    assert page._current_book is not None
-    assert page._current_book.abreviacao.lower() == "ap"
+    modal_ap = BibleQuickSearchModal(bible_service, version.id, initial_text="ap", parent=page)
+    assert modal_ap._step == "chapter"
+    assert modal_ap._selected_book is not None
+    assert modal_ap._selected_book.abreviacao.lower() == "ap"
 
-    # 3. Múltiplos candidatos com sigla exata: 'jo' (João, Joel, Jonas, Josué, Jó)
-    page.txt_quick_book.setFocus()
-    page.txt_quick_book.setText("jo")
-    qapp.processEvents()
-    # Não avança imediatamente porque 'jo' tem outros candidatos com prefixo 'jo' (Joel, Jonas, Josué)
-    assert page._pending_exact_book is not None
-    assert page._pending_exact_book.abreviacao.lower() == "jo"
-    assert page._book_timer.isActive()
+    # 3. Múltiplos candidatos com sigla exata: 'jo' espera timer de 600ms
+    modal_jo = BibleQuickSearchModal(bible_service, version.id, initial_text="jo", parent=page)
+    assert modal_jo._step == "book"
+    assert modal_jo._selected_book is not None
+    assert modal_jo._selected_book.abreviacao.lower() == "jo"
+    assert modal_jo._advance_timer.isActive()
+    modal_jo._on_advance_timer_timeout()
+    assert modal_jo._step == "chapter"
 
-    # Simulando o disparo do timer após 600ms de inatividade
-    page._on_book_timer_timeout()
+    # 4. Digitação rápida 's' + 'l': foco inicial no QLineEdit NÃO pode selecionar/sobrescrever o 's'
+    from PySide6.QtCore import QEvent
+    from PySide6.QtGui import QFocusEvent
+    from PySide6.QtTest import QTest
+    modal_sl = BibleQuickSearchModal(bible_service, version.id, initial_text="s", parent=page)
+    modal_sl.show()
     qapp.processEvents()
-    assert page.txt_quick_chapter.hasFocus()
-    assert page._current_book.abreviacao.lower() == "jo"
+    # Simula foco por Tab/ativação de janela (onde QLineEdit padrão selecionaria todo o texto)
+    modal_sl.txt_input.focusInEvent(QFocusEvent(QEvent.FocusIn, Qt.TabFocusReason))
+    assert modal_sl.txt_input.selectedText() == ""
+    QTest.keyClick(modal_sl.txt_input, Qt.Key_L)
+    qapp.processEvents()
+    assert modal_sl._selected_book is not None
+    assert modal_sl._selected_book.abreviacao.lower() == "sl"
+    modal_sl.close()
 
     page.close()
 
@@ -249,8 +273,8 @@ def test_font_size_controls_and_auto_repeat(qapp):
     page = BiblePage(bible_service, proj_service, settings_repo)
 
     # Verifica configuração visual dos botões
-    assert page.btn_font_minus.text() == "A-"
-    assert page.btn_font_plus.text() == "A+"
+    assert not page.btn_font_minus.icon().isNull()
+    assert not page.btn_font_plus.icon().isNull()
     assert page.btn_font_minus.autoRepeat() is True
     assert page.btn_font_plus.autoRepeat() is True
 

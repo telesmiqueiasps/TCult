@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from typing import Optional, List, Tuple
 from PySide6.QtCore import Qt, Signal, QTimer
-from PySide6.QtGui import QFont, QKeyEvent
+from PySide6.QtGui import QFocusEvent, QFont, QKeyEvent
 from PySide6.QtWidgets import (
     QDialog,
     QWidget,
@@ -17,6 +17,15 @@ from PySide6.QtWidgets import (
 
 from app.models.bible import BibleBook, BibleVerse
 from app.services.bible_service import BibleService
+
+
+class _NoSelectOnFocusLineEdit(QLineEdit):
+    """QLineEdit que mantém o cursor no fim ao receber foco, evitando sobrescrever a 1ª letra digitada."""
+
+    def focusInEvent(self, event: QFocusEvent) -> None:
+        super().focusInEvent(event)
+        self.deselect()
+        self.end(False)
 
 
 class BibleQuickSearchModal(QDialog):
@@ -40,6 +49,7 @@ class BibleQuickSearchModal(QDialog):
         self._selected_book: Optional[BibleBook] = None
         self._selected_chapter: Optional[int] = None
         self._selected_verse: Optional[int] = None
+        self.selected_verse_end: Optional[int] = None
 
         self._advance_timer = QTimer(self)
         self._advance_timer.setSingleShot(True)
@@ -50,6 +60,12 @@ class BibleQuickSearchModal(QDialog):
 
         if initial_text:
             self.txt_input.setText(initial_text)
+            self.txt_input.end(False)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self.txt_input.setFocus()
+        self.txt_input.end(False)
 
     def _init_window(self) -> None:
         self.setWindowFlags(Qt.Dialog | Qt.FramelessWindowHint)
@@ -79,8 +95,8 @@ class BibleQuickSearchModal(QDialog):
         self.lbl_reference_preview.setAlignment(Qt.AlignCenter)
         b_layout.addWidget(self.lbl_reference_preview)
 
-        # Campo de Entrada
-        self.txt_input = QLineEdit()
+        # Campo de Entrada (não seleciona texto ao receber foco para não apagar a 1ª letra digitada)
+        self.txt_input = _NoSelectOnFocusLineEdit()
         self.txt_input.setStyleSheet("""
             QLineEdit {
                 background-color: #242436;
@@ -146,6 +162,13 @@ class BibleQuickSearchModal(QDialog):
                     self._confirm_book(exact)
                     event.accept()
                     return
+            elif self._step == "chapter":
+                raw = self.txt_input.text().strip()
+                if raw.isdigit() and self._selected_book:
+                    self._advance_timer.stop()
+                    self._confirm_chapter(int(raw))
+                    event.accept()
+                    return
 
         if key == Qt.Key_Backspace and not self.txt_input.text():
             # Volta de etapa se o campo estiver vazio
@@ -169,18 +192,20 @@ class BibleQuickSearchModal(QDialog):
         self._advance_timer.stop()
         raw = text.strip()
 
-        # 1. Verifica padrão em linha única (ex: 'jo 3 16', 'jo 3:16', '1co 13:4', 'sl 23')
-        single_line_match = re.match(r"^(.*?)(?:\s+(\d+)(?:[:.\s](\d+))?)?$", raw)
+        # 1. Verifica padrão em linha única (ex: 'jo 3 16', 'jo 3:16', 'jo 3 16-18', '1co 13:4', 'sl 23')
+        single_line_match = re.match(r"^(.*?)(?:\s+(\d+)(?:[:.\s](\d+)(?:\s*(?:-|a|à|até)\s*(\d+))?)?)?$", raw, re.IGNORECASE)
         if single_line_match and single_line_match.group(2):
             book_str = single_line_match.group(1).strip()
             chap_str = single_line_match.group(2)
             verse_str = single_line_match.group(3)
+            verse_end_str = single_line_match.group(4)
 
             book = self.bible_service.find_book(self.versao_id, book_str)
             if book:
                 self._selected_book = book
                 self._selected_chapter = int(chap_str)
                 self._selected_verse = int(verse_str) if verse_str else None
+                self.selected_verse_end = int(verse_end_str) if verse_end_str else None
                 self._update_preview()
                 self.lbl_candidates.setText(f"Candidato: <b>{book.nome} ({book.abreviacao})</b>")
                 return
@@ -273,8 +298,22 @@ class BibleQuickSearchModal(QDialog):
         self.lbl_candidates.setText("Digite o número do versículo e aperte Enter.")
 
     def _handle_verse_step_input(self, raw: str) -> None:
-        if raw.isdigit():
+        range_match = re.match(r"^(\d+)\s*(?:-|a|à|até)\s*(\d+)$", raw, re.IGNORECASE)
+        if range_match:
+            v_start = int(range_match.group(1))
+            v_end = int(range_match.group(2))
+            if v_start > v_end:
+                v_start, v_end = v_end, v_start
+            self._selected_verse = v_start
+            self.selected_verse_end = v_end
+            self._update_preview()
+        elif raw.isdigit():
             self._selected_verse = int(raw)
+            self.selected_verse_end = None
+            self._update_preview()
+        else:
+            self._selected_verse = None
+            self.selected_verse_end = None
             self._update_preview()
 
     def _handle_enter(self) -> None:
@@ -362,5 +401,8 @@ class BibleQuickSearchModal(QDialog):
             if self._selected_chapter:
                 parts.append(str(self._selected_chapter))
                 if self._selected_verse:
-                    parts.append(f":{self._selected_verse}")
+                    if self.selected_verse_end and self.selected_verse_end > self._selected_verse:
+                        parts.append(f":{self._selected_verse}-{self.selected_verse_end}")
+                    else:
+                        parts.append(f":{self._selected_verse}")
         self.lbl_reference_preview.setText(" ".join(parts) if parts else "BUSCA BÍBLICA RÁPIDA")

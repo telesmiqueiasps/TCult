@@ -5,7 +5,7 @@ import logging
 from typing import Optional
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QUrl, Signal, QEvent, QObject
+from PySide6.QtCore import Qt, QSize, QUrl, Signal, QEvent, QObject
 from PySide6.QtGui import QGuiApplication, QDesktopServices, QPixmap
 from PySide6.QtWidgets import (
     QWidget,
@@ -38,6 +38,7 @@ from app.core.constants import (
 from app.core.paths import get_base_data_dir, get_icon_path
 from app.db.repositories.settings_repo import SettingsRepository
 from app.db.repositories.bible_repo import BibleRepository
+from app.ui.icons_lucide import lucide_icon
 
 logger = logging.getLogger("telely.settings_page")
 
@@ -155,6 +156,7 @@ class SettingsPage(QWidget):
         screen_row.addWidget(self.combo_screens, stretch=1)
 
         self.btn_refresh_screens = QPushButton("Atualizar Monitores")
+        self.btn_refresh_screens.setProperty("tipo", "neutro")
         self.btn_refresh_screens.setMinimumHeight(34)
         self.btn_refresh_screens.clicked.connect(self.detect_screens)
         screen_row.addWidget(self.btn_refresh_screens)
@@ -203,12 +205,12 @@ class SettingsPage(QWidget):
         bg_btn_row = QHBoxLayout()
         bg_btn_row.setSpacing(12)
         self.btn_cfg_bible_bg = QPushButton("Fundo da Bíblia...")
-        self.btn_cfg_bible_bg.setMinimumHeight(34)
+        self.btn_cfg_bible_bg.setProperty("tipo", "neutro")
         self.btn_cfg_bible_bg.clicked.connect(lambda: self._open_bg_dialog("bible"))
         bg_btn_row.addWidget(self.btn_cfg_bible_bg)
 
         self.btn_cfg_song_bg = QPushButton("Fundo das Músicas...")
-        self.btn_cfg_song_bg.setMinimumHeight(34)
+        self.btn_cfg_song_bg.setProperty("tipo", "neutro")
         self.btn_cfg_song_bg.clicked.connect(lambda: self._open_bg_dialog("song"))
         bg_btn_row.addWidget(self.btn_cfg_song_bg)
         bg_layout.addLayout(bg_btn_row)
@@ -237,6 +239,7 @@ class SettingsPage(QWidget):
         audio_row.addWidget(self.combo_audio_output, stretch=1)
 
         self.btn_refresh_audio = QPushButton("Atualizar Áudio")
+        self.btn_refresh_audio.setProperty("tipo", "neutro")
         self.btn_refresh_audio.setMinimumHeight(34)
         self.btn_refresh_audio.clicked.connect(self.detect_audio_outputs)
         audio_row.addWidget(self.btn_refresh_audio)
@@ -262,6 +265,7 @@ class SettingsPage(QWidget):
         s_layout.addWidget(lbl_storage_path)
 
         self.btn_open_data_folder = QPushButton("Abrir Pasta de Dados no Explorer")
+        self.btn_open_data_folder.setProperty("tipo", "discreto")
         self.btn_open_data_folder.setMinimumHeight(34)
         self.btn_open_data_folder.clicked.connect(self._open_data_folder)
         s_layout.addWidget(self.btn_open_data_folder)
@@ -322,25 +326,46 @@ class SettingsPage(QWidget):
         footer_layout.addStretch(1)
 
         self.btn_edit = QPushButton("Editar Configurações")
-        self.btn_edit.setProperty("class", "btn-primary")
-        self.btn_edit.setFixedSize(180, 36)
+        self.btn_edit.setProperty("tipo", "primario")
+        self.btn_edit.setMinimumWidth(185)
         self.btn_edit.clicked.connect(self.start_editing)
         footer_layout.addWidget(self.btn_edit)
 
         self.btn_cancel = QPushButton("Cancelar")
-        self.btn_cancel.setFixedSize(110, 36)
+        self.btn_cancel.setProperty("tipo", "neutro")
+        self.btn_cancel.setMinimumWidth(110)
         self.btn_cancel.clicked.connect(self.cancel_settings)
         self.btn_cancel.setVisible(False)
         footer_layout.addWidget(self.btn_cancel)
 
         self.btn_save = QPushButton("Salvar")
-        self.btn_save.setProperty("class", "btn-success")
-        self.btn_save.setFixedSize(130, 36)
+        self.btn_save.setProperty("tipo", "primario")
+        self.btn_save.setMinimumWidth(120)
         self.btn_save.clicked.connect(self.save_settings)
         self.btn_save.setVisible(False)
         footer_layout.addWidget(self.btn_save)
 
         root_layout.addWidget(footer_frame)
+
+    def update_theme_icons(self, theme_mode: str) -> None:
+        """Atualiza os ícones Lucide SVG da aba Configurações conforme o tema ativo."""
+        icon_color = "#e4e4e7" if theme_mode == THEME_DARK else "#334155"
+        muted_color = "#a1a1aa" if theme_mode == THEME_DARK else "#475569"
+        sz = QSize(15, 15)
+
+        bindings = [
+            (self.btn_refresh_screens, "refresh-cw", icon_color),
+            (self.btn_cfg_bible_bg, "image", icon_color),
+            (self.btn_cfg_song_bg, "image", icon_color),
+            (self.btn_refresh_audio, "refresh-cw", icon_color),
+            (self.btn_open_data_folder, "folder-open", muted_color),
+            (self.btn_edit, "pencil", "#ffffff"),
+            (self.btn_cancel, "x", icon_color),
+            (self.btn_save, "save", "#ffffff"),
+        ]
+        for btn, name, color in bindings:
+            btn.setIcon(lucide_icon(name, color=color, size=15))
+            btn.setIconSize(sz)
 
     def update_theme_logo(self, theme_mode: str) -> None:
         """Atualiza a imagem do logo nos créditos conforme o tema."""
